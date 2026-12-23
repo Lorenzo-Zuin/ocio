@@ -38,12 +38,14 @@ export function createGara({ $, G, P, B, scelta, congegni, map, waves, scene, ca
   const fuori = t => { voluto = true; ws = null; S = io = null; chiudi(); titolo(); apri(); msg(t, true); };
 
   // ---- stanza ----
-  const vista = lobby => { $('sIn').hidden = lobby; $('sLobby').hidden = !lobby; $('sHead').textContent = lobby ? 'Stanza ' + codice : 'Gara online'; $('sEsci').textContent = lobby ? 'Esci dalla stanza' : 'Menu'; };
+  const vista = lobby => { scelta.accanto(lobby); $('title').hidden = true; $('sIn').hidden = lobby; $('sLobby').hidden = !lobby; $('sHead').textContent = lobby ? 'Stanza ' + codice : 'Gara online'; $('sEsci').textContent = lobby ? 'Esci dalla stanza' : 'Menu'; };
   const apri = () => { $('stanza').hidden = false; $('sNome').value ||= store.get('laguna.nome') || ''; vista(false); msg(); const c = decodeURIComponent(location.hash.slice(1)).toUpperCase(); if (/^[A-Z]{3,10}-\d{3}$/.test(c)) $('sCod').value = c; ($('sNome').value ? $('sCod').value ? $('sEntra') : $('sCrea') : $('sNome')).focus({ preventScroll: true }); };
   g.apri = apri; g.aperta = () => !$('stanza').hidden || !$('classifica').hidden;
+  // se la scheda non sta accanto alla stanza, la barca si sceglie a tutto schermo e poi si torna
+  $('sCambia').onclick = () => { const via = () => { scelta.chiudi(); if (S?.fase === 'attesa') { lobby(); $('sCambia').focus({ preventScroll: true }); } }; scelta.apri({ testo: 'Torna alla stanza', via }); };
   const bollo = p => { const b = el('i', 'bollo'); b.style.background = COLORI[p.colore]; return b; };
   const lobby = () => {
-    vista(true); $('stanza').hidden = false; $('classifica').hidden = true; if (location.hash !== '#' + codice) history.replaceState(null, '', '#' + codice); const capo = S.capo === io.id;
+    vista(true); $('stanza').hidden = scelta.aperta; $('classifica').hidden = true; if (location.hash !== '#' + codice) history.replaceState(null, '', '#' + codice); const capo = S.capo === io.id;
     $('sLista').replaceChildren(...S.giocatori.map(p => { const li = el('li', p.assente ? 'assente' : ''); li.append(bollo(p), el('span', '', p.nome + (p.id === io.id ? ' (tu)' : '')), el('small', '', p.assente ? 'assente' : (p.vinte ? `${p.vinte} ${p.vinte === 1 ? 'vittoria' : 'vittorie'}, ` : '') + (FLOTTA[p.barca]?.nome ?? ''))); return li; }), ...Array.from({ length: MAX - S.giocatori.length }, () => { const li = el('li', 'libero'); li.append(el('i', 'bollo'), el('span', '', 'Posto libero')); return li; }));
     for (const r of $('sOpz').querySelectorAll('input')) { r.checked = String(S.opz[r.name]) === r.value; r.disabled = !capo; } $('sSpiega').textContent = S.opz.vince === 'punti' ? 'Fino a 1000 punti a consegna, più un premio a chi arriva prima. Merce rovinata e incidenti tolgono punti.' + (S.opz.congegni ? ` Un congegno a segno ne dà ${COLPO}.` : '') : 'Vince chi finisce per primo tutte le consegne.' + (S.opz.congegni ? ` I congegni sono pronti ${PRIMO} secondi dopo il via.` : '');
     const qui = S.giocatori.filter(p => !p.assente).length, nome = S.giocatori.find(p => p.id === S.capo)?.nome; $('sVia').hidden = !capo; $('sVia').disabled = qui < 2; msg(S.avviso ? ERRORI[S.avviso] : capo ? qui < 2 ? 'Servono almeno due giocatori: mandare il link agli altri.' : '' : `Si parte quando ${nome} dà il via.`, !!S.avviso);

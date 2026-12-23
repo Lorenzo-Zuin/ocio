@@ -4,7 +4,7 @@ import * as THREE from './three.js';
 export const U = {
   uT: { value: 0 }, tLight: { value: null }, tSdf: { value: null }, tSim: { value: null }, uSimC: { value: new THREE.Vector3() },
   uBoat: { value: new THREE.Vector4() }, uLed: { value: new THREE.Color(0, 0, 0) }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHead: { value: 0 },
-  uMirror: { value: 0 }, uFog: { value: new THREE.Color(.052, .072, .094) }, uMoon: { value: new THREE.Vector3(-.52, .42, -.74).normalize() }, uFogK: { value: .0025 },
+  uMirror: { value: 0 }, uFog: { value: new THREE.Color(.052, .072, .094) }, uMoon: { value: new THREE.Vector3(-.52, .42, -.74).normalize() }, uFogK: { value: .0025 }, uVetrina: { value: 0 },
 };
 
 { // rumore casuale, un valore per texel
@@ -31,7 +31,7 @@ float fbm(vec2 p){return vn(p)*.5+vn(p*2.03+7.1)*.27+vn(p*4.1+3.7)*.15+vn(p*8.3+
 `;
 
 export const LIT = /* glsl */`
-uniform sampler2D tLight; uniform vec4 uBoat; uniform vec3 uLed,uHeadP,uHeadD,uFog,uMoon; uniform float uHead,uMirror,uFogK;
+uniform sampler2D tLight; uniform vec4 uBoat; uniform vec3 uLed,uHeadP,uHeadD,uFog,uMoon; uniform float uHead,uMirror,uFogK,uVetrina;
 vec3 lampAt(vec2 p){ vec3 t=texture2D(tLight,p/vec2(5632.,3520.)+.5).rgb; return t*t*3.4; }
 vec3 lightOn(vec3 n, vec3 w){
   float low=smoothstep(-1.,14.,w.y);
@@ -43,6 +43,8 @@ vec3 lightOn(vec3 n, vec3 w){
   float c=smoothstep(.80,.985,dot(d,uHeadD));
   L+=vec3(1.,.93,.78)*c*(.25+.75*max(dot(n,-d),0.))*uHead*62./(r*r+48.);
   vec3 q=w-uBoat.xyz; r=dot(q,q); L+=uLed*1.6/(1.5+r*.55)*(.4+.6*max(dot(n,-normalize(q+vec3(0.,.001,0.))),0.));
+  // luce sulla barca mentre la si sceglie
+  if(uVetrina>0.){ float g=uVetrina*smoothstep(9.,6.,length(w.xz-uBoat.xz)); vec3 k=normalize(cameraPosition+vec3(0.,5.,0.)-w); L+=g*(vec3(1.,.93,.82)*(.15+.85*max(dot(n,k),0.))*.62+vec3(.05,.08,.10)); }
   return L;
 }
 vec3 fogged(vec3 c, vec3 w){

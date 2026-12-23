@@ -30,7 +30,7 @@ Gioco 3D nel browser: si guida una barca a motore, di notte, nei canali veri di 
 
 ### Barche e congegni
 
-La barca si sceglie nella schermata iniziale, con ← e →, oppure nella stanza della gara. Ognuna ha un congegno, che si usa con F e poi si ricarica.
+La barca si sceglie prima di ogni partita, con ← e →, oppure nella stanza della gara. Ognuna ha un congegno, che si usa con F e poi si ricarica.
 
 | Barca | Caratteristiche | Congegno | Effetto |
 |---|---|---|---|

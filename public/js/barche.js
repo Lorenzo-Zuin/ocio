@@ -21,11 +21,24 @@ export const NOMI = {
 };
 const VOTI = ['Velocità', 'Scatto', 'Manovra', 'Stiva'];
 
-// Scelta della barca: la stessa nella schermata iniziale e nella stanza della gara
+// Scelta della barca. La stessa scheda sta nella schermata che precede ogni partita (`apri`) e, se c'è posto, accanto alla stanza della gara (`accanto`).
+// `zona` è la parte di schermo che resta libera: lì la telecamera mette la barca.
 export function createScelta({ $, store, cambia }) {
-  let id = BARCHE.includes(store.get('laguna.barca')) ? store.get('laguna.barca') : 'barchino'; const el = (t, x) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; return e; };
+  let id = BARCHE.includes(store.get('laguna.barca')) ? store.get('laguna.barca') : 'barchino', azioni = null, z = null, zt = 0; const el = (t, x) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; return e; };
   const righe = VOTI.map(v => { const r = el('div'), d = el('dd'), i = el('i'); d.append(i); r.append(el('dt', v), d); $('fVoti').append(r); return [r, i, v]; });
-  const mostra = () => { const b = FLOTTA[id], [nome, testo] = NOMI[b.congegno]; $('fNome').textContent = $('sBarca').textContent = b.nome; $('fMotto').textContent = b.motto; righe.forEach(([r, i, v], k) => { i.style.width = b.voti[k] * 20 + '%'; r.setAttribute('aria-label', `${v}: ${b.voti[k]} su 5`); }); $('fCong').textContent = $('sCong').textContent = nome; $('fTesto').textContent = testo; $('fConta').textContent = `${BARCHE.indexOf(id) + 1} di ${BARCHE.length}`; };
-  const g = { get id() { return id; }, scegli(t) { if (!BARCHE.includes(t)) return; id = t; store.set('laguna.barca', t); mostra(); cambia(t); }, passo(n) { g.scegli(BARCHE[(BARCHE.indexOf(id) + n + BARCHE.length) % BARCHE.length]); } };
-  for (const [b, n] of [['fPrec', -1], ['fSucc', 1], ['sPrec', -1], ['sSucc', 1]]) $(b).onclick = () => g.passo(n); mostra(); return g;
+  const mostra = () => { const b = FLOTTA[id], [nome, testo] = NOMI[b.congegno]; $('fNome').textContent = $('sBarca').textContent = b.nome; $('fMotto').textContent = b.motto; righe.forEach(([r, i, v], k) => { i.style.width = b.voti[k] * 20 + '%'; i.style.setProperty('--l', 100 * 5 / b.voti[k] + '%'); r.setAttribute('aria-label', `${v}: ${b.voti[k]} su 5`); }); $('fCong').textContent = $('sCong').textContent = nome; $('fTesto').textContent = testo; $('fConta').textContent = `${BARCHE.indexOf(id) + 1} di ${BARCHE.length}`; };
+  const ampio = matchMedia('(min-width:1160px) and (min-height:540px)'), misura = () => {
+    const W = innerWidth, H = innerHeight, q = e => $(e).getBoundingClientRect(); if (g.aperta) { const c = q('flotta'); return c.left > W * .3 ? [0, 0, c.left, H] : [0, 0, W, c.top]; }
+    if ($('stanza').classList.contains('accanto') && !$('stanza').hidden) return [$('stanza').firstElementChild.getBoundingClientRect().right, 0, q('flotta').left, H];
+    if ($('title').hidden || $('go').hidden) return [W * .5, 0, W, H]; return W < H ? [0, 0, W, q('tito').top] : [Math.min(q('bMusic').right, W * .55), H * .3, W, H];
+  };
+  const g = {
+    get id() { return id; }, get aperta() { return !$('scelta').hidden; }, get vetrina() { return g.aperta || (!$('stanza').hidden && $('stanza').classList.contains('accanto')); },
+    scegli(t) { if (!BARCHE.includes(t)) return; id = t; store.set('laguna.barca', t); mostra(); cambia(t); }, passo(n) { g.scegli(BARCHE[(BARCHE.indexOf(id) + n + BARCHE.length) % BARCHE.length]); },
+    apri(a) { azioni = a; $('scelta').append($('flotta')); $('fAzioni').hidden = false; $('fVia').textContent = a.testo; $('fEsci').hidden = !a.esci; $('title').hidden = $('stanza').hidden = true; $('scelta').hidden = false; zt = 0; $('fVia').focus({ preventScroll: true }); },
+    chiudi() { $('scelta').hidden = true; azioni = null; zt = 0; }, indietro() { (azioni?.esci || azioni?.via)?.(); },
+    accanto(on) { on = on && ampio.matches; if (on && $('flotta').parentElement !== $('stanza')) { $('fAzioni').hidden = true; $('stanza').append($('flotta')); } else if (!on && $('flotta').parentElement === $('stanza')) $('scelta').append($('flotta')); $('stanza').classList.toggle('accanto', on); zt = 0; },
+    zona(t) { if (!z || t - zt > .25 || t < zt || !zt) { zt = t || 1e-6; z = misura(); } return z; },
+  };
+  $('fPrec').onclick = () => g.passo(-1); $('fSucc').onclick = () => g.passo(1); $('fVia').onclick = () => azioni?.via(); $('fEsci').onclick = () => azioni?.esci?.(); ampio.addEventListener('change', () => { if (!$('sLobby').hidden) g.accanto(true); }); mostra(); return g;
 }
