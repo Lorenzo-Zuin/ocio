@@ -73,7 +73,7 @@ La pagina è fatta di file statici, senza compilazione. Un Worker di Cloudflare 
 - `public/index.html`: pagina e interfaccia
 - `public/js/`: gioco, acqua, città, barche, mappa e suoni
 - `public/js/barche.js`, `public/js/congegni.js`: barche fra cui scegliere e loro congegni
-- `public/js/percorso.js`: percorso di gara, calcolato da un numero comune a tutti
+- `public/js/percorso.js`: scelta delle tappe, sempre davanti alla prua quando è possibile, e percorso di gara, calcolato da un numero comune a tutti
 - `public/js/regole.js`: punti, malus, classifica e ricarica dei congegni, usati dal gioco e dal server
 - `public/data/`: pianta della città, rete dei canali e modelli 3D
 - `public/font/`: caratteri
