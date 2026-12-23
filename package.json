@@ -1,0 +1,12 @@
+{
+  "name": "ocio",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "serve": "wrangler dev --port 8788",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

@@ -28,15 +28,14 @@ Gioco 3D nel browser: si guida un barchino a motore, di notte, nei canali veri d
 
 Su telefono e tablet i comandi sono sullo schermo. È necessario un browser con WebGL 2.
 
-## Provarlo in locale
+## Comandi
 
-Sono file statici, senza compilazione. È sufficiente un server web:
+Il sito è fatto di file statici, senza compilazione. Dopo `npm install`:
 
-```
-python -m http.server 8000 -d public
-```
-
-Poi si apre `http://localhost:8000`.
+| Comando | Cosa fa |
+|---|---|
+| `npm run serve` | Avvia il sito in locale su http://localhost:8788 |
+| `npm run deploy` | Rilascia il sito su Cloudflare |
 
 ## Contenuto
 
@@ -44,7 +43,7 @@ Poi si apre `http://localhost:8000`.
 - `public/js/`: gioco, acqua, città, barche, mappa e suoni
 - `public/data/`: pianta della città, rete dei canali e modelli 3D
 - `public/font/`: caratteri
-- `wrangler.jsonc`: configurazione di Cloudflare Workers, che aggiorna il sito a ogni push su `main`
+- `wrangler.jsonc`: configurazione di Cloudflare Workers
 
 Il sito non carica niente da server esterni.
 
