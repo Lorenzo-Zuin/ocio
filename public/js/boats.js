@@ -5,9 +5,10 @@ import { litMaterial, U } from './shaders.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from './util.js';
 import { WX, WZ, tryModel } from './data.js';
 import { SPEC, passa, posa } from './percorso.js';
+import { FLOTTA } from './barche.js';
 
 // Modelli fatti in Blender; dove un file manca resta il modello generato dal codice.
-export async function loadBoats() { const n = ['barchino', 'fuoribordo', 'barchino_led', 'pilota', 'carico', 'gondola', 'gondoliere', 'taxi', 'topo', 'vaporetto'], m = await Promise.all(n.map(tryModel)); return Object.fromEntries(n.map((k, i) => [k, m[i]])); }
+export async function loadBoats() { const n = ['barchino', 'fuoribordo', 'barchino_led', 'pilota', 'carico', 'gondola', 'gondoliere', 'taxi', 'topo', 'vaporetto', 'pompiera', 'moto'], m = await Promise.all(n.map(tryModel)); return Object.fromEntries(n.map((k, i) => [k, m[i]])); }
 
 const LACQ = -1.1, SATIN = -.45, GLASS = -2.2;
 
@@ -76,37 +77,54 @@ export function mooredGeo() {
   return [mk('#2456a0', '#e4e0d4', 5.2, 1.7), mk(null, '#3d6b5a', 5, 1.6), mk('#5a6a52', '#a8512f', 5.6, 1.8)];
 }
 
-const Q4 = [0, 0, 0, 0], SHAPES = { barchino: [[2.0, .55], [1.0, .85], [-.4, .98], [-1.8, .95]], gondola: [[4.3, .35], [2.6, .6], [.6, .75], [-1.6, .72], [-3.8, .5]], taxi: [[3.4, .7], [1.6, 1.1], [-.6, 1.2], [-2.8, 1.15]], topo: [[3.7, .8], [1.8, 1.3], [-.4, 1.4], [-3, 1.3]], vaporetto: [[9, 1.2], [6, 2], [3, 2.2], [0, 2.2], [-3, 2.2], [-6, 2.2], [-9, 1.7]] };
+const Q4 = [0, 0, 0, 0], SHAPES = { gondola: [[4.3, .35], [2.6, .6], [.6, .75], [-1.6, .72], [-3.8, .5]], taxi: [[3.4, .7], [1.6, 1.1], [-.6, 1.2], [-2.8, 1.15]], topo: [[3.7, .8], [1.8, 1.3], [-.4, 1.4], [-3, 1.3]], vaporetto: [[9, 1.2], [6, 2], [3, 2.2], [0, 2.2], [-3, 2.2], [-6, 2.2], [-9, 1.7]] };
 
 function floatPose(o, waves, len, beam, dt, k = 5) {
   const s = Math.sin(o.a), c = Math.cos(o.a), l = len * .36, b = beam * .5, F = waves.height(o.x + s * l, o.z + c * l), B = waves.height(o.x - s * l, o.z - c * l), Lh = waves.height(o.x + c * b, o.z - s * b), Rh = waves.height(o.x - c * b, o.z + s * b);
   o.y = damp(o.y, (F + B + Lh + Rh) / 4, k, dt); o.pitch = damp(o.pitch, -Math.atan2(F - B, l * 2), k, dt); o.roll = damp(o.roll, clamp(Math.atan2(Lh - Rh, b * 2), -.4, .4) * .9, k, dt);
 }
 
-// Barchino completo, comune al giocatore e agli avversari: `o` riceve i pezzi mobili
+// Striscia luminosa con il colore del giocatore: segue il contorno dello scafo alla quota y, letto dal modello
+const STRISCE = new Map();
+function nastro(tipo, g, y) {
+  if (STRISCE.has(tipo)) return STRISCE.get(tipo); const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, N = 46, H = .05, lo = [], hi = []; let z0 = 1e9, z1 = -1e9;
+  const taglia = q => { const o = []; for (let i = 0; i < n; i += 3) { const v = [0, 1, 2].map(k => ix ? ix.getX(i + k) : i + k), Y = v.map(k => p.getY(k)); if (Math.min(...Y) > q || Math.max(...Y) < q) continue; for (let k = 0; k < 3; k++) { const a = v[k], b = v[(k + 1) % 3], ya = Y[k], yb = Y[(k + 1) % 3]; if ((ya - q) * (yb - q) >= 0) continue; const t = (q - ya) / (yb - ya); o.push([lerp(p.getX(a), p.getX(b), t), lerp(p.getZ(a), p.getZ(b), t)]); } } return o; };
+  const A = taglia(y), C = taglia(y + H); for (const [, z] of A) { z0 = Math.min(z0, z); z1 = Math.max(z1, z); } const largo = (o, z, s) => { let m = -1; for (const [x, w] of o) if (Math.abs(w - z) < (z1 - z0) / N * .75) m = Math.max(m, x * s); return m; };
+  const G = new Geo(); for (const s of [-1, 1]) { const r = [[], []]; for (let i = 0; i <= N; i++) { const z = lerp(z0 + .03, z1 - .03, i / N), a = largo(A, z, s), c = largo(C, z, s); if (a < 0) continue; const x = s * (Math.max(c, a) + .035); r[0].push([x, y, z]); r[1].push([x, y + H, z]); } G.grid(r, '#ffffff', 1, s > 0); } const q = G.build(); STRISCE.set(tipo, q); return q;
+}
+
+// Barca completa, comune al giocatore e agli avversari: `o` riceve i pezzi mobili e i dati della barca scelta
 const LED = new THREE.Color(.16, 1, .86);
-function monta(o, B, mat) {
-  o.mesh = new THREE.Group(); o.mesh.rotation.order = 'YXZ'; const add = (g, x = 0, y = 0, z = 0, m = mat) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); o.mesh.add(q); return q; };
-  o.scafo = add(B.barchino || barchino()); if (B.barchino) { if (B.fuoribordo) o.motor = add(B.fuoribordo, 0, .62, -2.86); if (B.pilota) o.pilot = add(B.pilota); }
-  o.led = add(B.barchino_led || ledStrip(), 0, 0, 0, new THREE.MeshBasicMaterial({ color: 0xffffff })); o.cargo = add(B.carico || cargo()); o.cargo.visible = false; o.shape = SHAPES.barchino; o.ledColor = LED.clone();
+function monta(o, B, mat, tipo) {
+  o.mesh = new THREE.Group(); o.mesh.rotation.order = 'YXZ'; const metti = (dove, g, x = 0, y = 0, z = 0, m = mat) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); dove.add(q); return q; };
+  o.luce = new THREE.MeshBasicMaterial({ color: 0xffffff }); o.ledColor = LED.clone(); o.cargo = metti(o.mesh, B.carico || cargo()); o.cargo.visible = false; const abito = new THREE.Group(); abito.visible = false; o.mesh.add(abito);
+  o.cambia = t => {
+    const F = FLOTTA[t] || FLOTTA.barchino; if (o.F === F) return; o.F = F; o.tipo = F.id; o.len = F.len; o.beam = F.beam; o.shape = F.shape; o.base?.removeFromParent(); const b = o.base = new THREE.Group(); o.mesh.add(b); o.motor = o.pilot = null; const [cx, cy, cz, cs] = F.carico; o.cargo.position.set(cx, cy, cz); o.cargo.scale.setScalar(cs);
+    if (F.id === 'barchino') { metti(b, B.barchino || barchino()); if (B.barchino) { if (B.fuoribordo) o.motor = metti(b, B.fuoribordo, 0, .62, -2.86); if (B.pilota) o.pilot = metti(b, B.pilota); } metti(b, B.barchino_led || ledStrip(), 0, 0, 0, o.luce); }
+    else {
+      const g = B[F.id] || { taxi, topo, gondola, pompiera: taxi, moto: barchino }[F.id](), m = metti(b, g), l = metti(b, nastro(F.id, g, F.striscia), 0, 0, 0, o.luce); m.scale.set(...F.scala); l.scale.set(...F.scala);
+      if (F.id === 'gondola') { if (B.gondola && B.gondoliere) o.pilot = metti(b, B.gondoliere, 0, 0, F.remo); if (B.fuoribordo) o.motor = metti(b, B.fuoribordo, ...F.motore); }
+    } o.motoreVero = o.motor; o.vesti(false);
+  };
   // gondola truccata: stesso motore, altra carrozzeria
-  o.vesti = on => { if (on && !o.gondola) { o.gondola = new THREE.Group(); o.gondola.add(new THREE.Mesh(B.gondola || gondola(), mat)); if (B.gondola && B.gondoliere) o.gondola.add(new THREE.Mesh(B.gondoliere, mat)); o.gondola.scale.set(.95, .85, .62); o.gondola.position.y = .06; o.mesh.add(o.gondola); } if (o.gondola) o.gondola.visible = !!on; for (const k of ['scafo', 'led', 'pilot']) if (o[k]) o[k].visible = !on; if (o.motor) o.motor.position.y = on ? .34 : .62; o.truccata = !!on; };
+  o.vesti = on => { on = !!on && o.tipo !== 'gondola'; if (on && !abito.children.length) { const h = new THREE.Group(); h.add(new THREE.Mesh(B.gondola || gondola(), mat)); if (B.gondola && B.gondoliere) h.add(new THREE.Mesh(B.gondoliere, mat)); h.scale.set(.95, .85, .62); h.position.y = .06; abito.add(h); if (B.fuoribordo) o.motoreFinto = metti(abito, B.fuoribordo, 0, .34, -2.86); } abito.visible = on; o.base.visible = !on; o.motor = on ? o.motoreFinto : o.motoreVero; o.truccata = on; };
+  o.cambia(tipo);
 }
 
 export class Player {
-  constructor(map, waves, B = {}) {
-    this.map = map; this.waves = waves; this.mat = litMaterial({ gloss: .3 }); monta(this, B, this.mat); this.reset(0, 0, 0);
+  constructor(map, waves, B = {}, tipo = 'barchino') {
+    this.map = map; this.waves = waves; this.mat = litMaterial({ gloss: .3 }); this.eff = { elica: 0, olio: 0, stordito: 0, spinto: 0 }; monta(this, B, this.mat, tipo); this.reset(0, 0, 0);
   }
-  reset(x, z, a) { Object.assign(this, { x, z, a, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, roll: 0, steer: 0, tank: .5, turbo: false, drifting: false, air: 0, speed: 0, side: 0, hit: 0, landed: 0, rpm: 0, plane: 0, real: 9, px: x, pz: z }); }
+  reset(x, z, a) { Object.assign(this, { x, z, a, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, roll: 0, steer: 0, tank: .5, turbo: false, drifting: false, air: 0, speed: 0, side: 0, hit: 0, landed: 0, rpm: 0, plane: 0, real: 9, px: x, pz: z }); for (const k in this.eff) this.eff[k] = 0; }
   update(dt, inp) {
-    const { map, waves } = this, fx = Math.sin(this.a), fz = Math.cos(this.a), rx = -fz, rz = fx; let vf = this.vx * fx + this.vz * fz, vl = this.vx * rx + this.vz * rz; this.hit = 0; this.landed = 0;
+    const { map, waves, F: B, eff: E } = this, fx = Math.sin(this.a), fz = Math.cos(this.a), rx = -fz, rz = fx; let vf = this.vx * fx + this.vz * fz, vl = this.vx * rx + this.vz * rz; this.hit = 0; this.landed = 0; for (const k in E) E[k] = Math.max(0, E[k] - dt);   // effetti dei congegni altrui, in secondi
     this.real = damp(this.real, Math.hypot(this.x - this.px, this.z - this.pz) / dt, 3, dt); this.px = this.x; this.pz = this.z;
-    const air = this.air > .08; this.turbo = inp.turbo && inp.gas > 0 && this.tank > .01; if (this.turbo) this.tank = Math.max(0, this.tank - dt * .30);
-    let A = inp.gas > 0 ? 11 * inp.gas * (this.turbo ? 1.75 : 1) : inp.brake > 0 ? (vf > .6 ? -15 : -4.2) * inp.brake : 0; if (air) A *= .15;
-    vf += (A - .16 * vf - .029 * vf * Math.abs(vf)) * dt; this.drifting = !!inp.drift && Math.abs(vf) > 4;
-    const loss = vl * (1 - Math.exp(-(air ? .1 : this.drifting ? .62 : 2.9) * dt)); vl -= loss; vf += Math.abs(loss) * .38 * Math.sign(vf);
-    this.steer = damp(this.steer, inp.steer, inp.steer ? 7 : 10, dt); const av = Math.abs(vf), k = Math.max(smooth(0, 5, av), inp.gas * .5) * (1 - .30 * smooth(9, 22, av)) * (vf < -.3 ? -1 : 1);
-    this.r = damp(this.r, -this.steer * 1.62 * k * (this.drifting ? 1.55 : 1), air ? .6 : this.drifting ? 3.4 : 5.5, dt); this.a = wrapAngle(this.a + this.r * dt);
+    const air = this.air > .08; const elica = E.elica > 0; this.turbo = !!inp.turbo && inp.gas > 0 && this.tank > .01 && !elica && !E.stordito; if (this.turbo) this.tank = Math.max(0, this.tank - dt * B.consumo);
+    let A = inp.gas > 0 ? elica ? 0 : B.spinta * inp.gas * (this.turbo ? B.turbo : 1) : inp.brake > 0 ? (vf > .6 ? -15 : -4.2) * inp.brake : 0; if (air) A *= .15;
+    vf += (A - (elica ? 1.1 : .16) * vf - B.attrito * vf * Math.abs(vf)) * dt; this.drifting = !!inp.drift && Math.abs(vf) > 4;
+    const loss = vl * (1 - Math.exp(-(air ? .1 : E.olio ? .16 : this.drifting ? B.deriva : B.presa) * dt)); vl -= loss; vf += Math.abs(loss) * .38 * Math.sign(vf);
+    this.steer = damp(this.steer, inp.steer * (E.stordito ? .35 : 1), E.olio ? 1.8 : inp.steer ? 7 : 10, dt); const av = Math.abs(vf), k = Math.max(smooth(0, 5, av), inp.gas * .5) * (1 - .30 * smooth(9, 22, av)) * (vf < -.3 ? -1 : 1);
+    this.r = damp(this.r, -this.steer * B.timone * k * (this.drifting ? 1.55 : 1) * (E.olio ? 1.3 : 1), air ? .6 : this.drifting ? 3.4 : 5.5, dt); this.a = wrapAngle(this.a + this.r * dt);
     this.vx = fx * vf + rx * vl; this.vz = fz * vf + rz * vl;
     // pendenza dell'onda
     const e = 1.2, hx = waves.height(this.x + e, this.z) - waves.height(this.x - e, this.z), hz = waves.height(this.x, this.z + e) - waves.height(this.x, this.z - e); if (!air) { this.vx -= hx / (2 * e) * 7 * dt; this.vz -= hz / (2 * e) * 7 * dt; }
@@ -114,39 +132,39 @@ export class Player {
     const bx = Math.abs(this.x) - (WX / 2 - 140), bz = Math.abs(this.z) - (WZ / 2 - 140); if (bx > 0) this.vx -= Math.sign(this.x) * bx * 3.5 * dt; if (bz > 0) this.vz -= Math.sign(this.z) * bz * 3.5 * dt;
     this.walls(); this.speed = Math.hypot(this.vx, this.vz); this.side = vl; this.vf = vf;
     // galleggiamento: la spinta agisce solo verso l'alto, quindi sulle onde la barca può staccarsi
-    const s = Math.sin(this.a), c = Math.cos(this.a), H = (l, b) => waves.ambient(this.x + s * l + c * b, this.z + c * l - s * b) + waves.sim(this.x + s * l + c * b, this.z + c * l - s * b) * .75, F = H(2.2, 0), B = H(-2, 0), Lh = H(0, 1), Rh = H(0, -1), w = (F * 1.2 + B + Lh + Rh) / 4.2; this.plane = damp(this.plane, smooth(5, 15, this.speed), 2.5, dt); const ty = w + this.plane * .19 - .10;
+    const s = Math.sin(this.a), c = Math.cos(this.a), H = (l, b) => waves.ambient(this.x + s * l + c * b, this.z + c * l - s * b) + waves.sim(this.x + s * l + c * b, this.z + c * l - s * b) * .75, l0 = this.len * .39, b0 = this.beam * .5, F = H(l0, 0), D = H(-l0 * .91, 0), Lh = H(0, b0), Rh = H(0, -b0), w = (F * 1.2 + D + Lh + Rh) / 4.2; this.plane = damp(this.plane, smooth(5, 15, this.speed), 2.5, dt); const ty = w + this.plane * .19 * B.plana - .10 * B.plana - B.pesca;
     if (this.y < ty) { const v0 = this.vy; this.vy += (ty - this.y) * 75 * dt; this.vy *= Math.exp(-7.5 * dt); if (this.air > .25) { this.landed = this.air; waves.splash(this.x, this.z, 2.6, -.10 * Math.min(3, -v0)); } this.air = 0; } else { this.vy -= 11 * dt; if (this.y > ty + .16) this.air += dt; else this.air = Math.max(0, this.air - dt * 2); }
     this.y += this.vy * dt; if (this.y < w - .5) { this.y = w - .5; this.vy = Math.max(0, this.vy); }
-    const bow = .115 * this.plane * (1 - .45 * smooth(13, 21, this.speed)) + clamp(A, -15, 19) * .0052; this.pitch = damp(this.pitch, air ? .04 : -Math.atan2(F - B, 4.2) * .85 - bow, air ? 1.2 : 6, dt); this.roll = damp(this.roll, clamp(Math.atan2(Lh - Rh, 2), -.45, .45) * .8 - this.r * smooth(2, 12, this.speed) * .20 - clamp(vl, -6, 6) * .018, 5.5, dt);
+    const bow = B.plana * .115 * this.plane * (1 - .45 * smooth(13, 21, this.speed)) + clamp(A, -15, 19) * .0052 * B.plana; this.pitch = damp(this.pitch, air ? .04 : -Math.atan2(F - D, l0 * 1.91) * .85 - bow, air ? 1.2 : 6, dt); this.roll = damp(this.roll, clamp(Math.atan2(Lh - Rh, b0 * 2), -.45, .45) * .8 - this.r * smooth(2, 12, this.speed) * .20 - clamp(vl, -6, 6) * .018, 5.5, dt);
     // scafo e schiuma nella simulazione
     this.rpm = damp(this.rpm, clamp(Math.abs(A) / 19 * .55 + this.speed / 22 * .5), 5, dt);
-    if (!air) { waves.stamp(this.x, this.z, this.a, 5.6, 2, .34 + .10 * smooth(2, 9, this.speed) - .06 * this.plane); if (inp.gas > 0 || this.speed > 3) waves.foam(this.x - s * 3.1, this.z - c * 3.1, 1.15, dt * (5 * Math.max(inp.gas, 0) + this.speed * .55)); if (this.speed > 7) for (const q of [-1, 1]) waves.foam(this.x + s * .7 + c * q * 1.05, this.z + c * .7 - s * q * 1.05, .75, dt * this.speed * .28); }
+    if (!air) { waves.stamp(this.x, this.z, this.a, this.len, this.beam, B.immersa + .10 * smooth(2, 9, this.speed) - .06 * this.plane); if (inp.gas > 0 || this.speed > 3) waves.foam(this.x - s * B.poppa, this.z - c * B.poppa, this.beam * .57, dt * (5 * Math.max(inp.gas, 0) + this.speed * .55)); if (this.speed > 7) for (const q of [-1, 1]) waves.foam(this.x + s * .7 + c * q * b0 * 1.05, this.z + c * .7 - s * q * b0 * 1.05, .75, dt * this.speed * .28); }
   }
   push(px, pz, nx, nz, depth, rest = .3, ovx = 0, ovz = 0, share = 1) {
-    this.x += nx * depth * share; this.z += nz * depth * share; const ax = px - this.x, az = pz - this.z, vx = this.vx + this.r * az - ovx, vz = this.vz - this.r * ax - ovz, vn = vx * nx + vz * nz; if (vn >= 0) return 0;
-    const cr = az * nx - ax * nz, j = -(1 + rest) * vn / (1 + cr * cr / 3.4) * share; this.vx += nx * j; this.vz += nz * j; this.r = clamp(this.r + cr * j / 3.4 * .55, -2.6, 2.6); const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz; this.vx -= tx * vt * .035; this.vz -= tz * vt * .035; return -vn;
+    this.x += nx * depth * share; this.z += nz * depth * share; const ax = px - this.x, az = pz - this.z, vx = this.vx + this.r * az - ovx, vz = this.vz - this.r * ax - ovz, vn = vx * nx + vz * nz, I = this.F.inerzia; if (vn >= 0) return 0;
+    const cr = az * nx - ax * nz, j = -(1 + rest) * vn / (1 + cr * cr / I) * share; this.vx += nx * j; this.vz += nz * j; this.r = clamp(this.r + cr * j / I * .55, -2.6, 2.6); const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz; this.vx -= tx * vt * .035; this.vz -= tz * vt * .035; return -vn;
   }
   walls() { const s = Math.sin(this.a), c = Math.cos(this.a); for (const [o, r] of this.shape) { const px = this.x + s * o, pz = this.z + c * o, d = this.map.sample(px, pz) - r; if (d < 0) { const [nx, nz] = this.map.grad(px, pz), q = this.push(px - nx * r, pz - nz * r, nx, nz, -d); if (q > this.hit) { this.hit = q; this.hx = px - nx * r; this.hz = pz - nz * r; } } } }
   place(t) {
     const m = this.mesh; if (this.motor) this.motor.rotation.y = this.steer * .42; if (this.pilot) { this.pilot.rotation.z = clamp(this.r * .05, -.09, .09); this.pilot.position.x = clamp(this.r * .02, -.04, .04); } m.position.set(this.x, this.y, this.z); m.rotation.set(this.pitch, this.a, this.roll); m.updateMatrixWorld(true); const s = Math.sin(this.a), c = Math.cos(this.a);
-    U.uBoat.value.set(this.x, this.y, this.z, this.a); U.uHeadP.value.set(0, .95, 2.3).applyMatrix4(m.matrixWorld); U.uHeadD.value.set(0, -.07, 1).transformDirection(m.matrixWorld); const k = this.turbo ? 1.7 + .3 * Math.sin(t * 40) : 1 + .08 * Math.sin(t * 2.4);
-    U.uLed.value.copy(this.ledColor).multiplyScalar(.42 * k); this.led.material.color.copy(this.ledColor).multiplyScalar(2.6 * k); return [s, c];
+    U.uBoat.value.set(this.x, this.y, this.z, this.a); U.uHeadP.value.set(...this.F.faro).applyMatrix4(m.matrixWorld); U.uHeadD.value.set(0, -.07, 1).transformDirection(m.matrixWorld); const k = this.turbo ? 1.7 + .3 * Math.sin(t * 40) : 1 + .08 * Math.sin(t * 2.4);
+    U.uLed.value.copy(this.ledColor).multiplyScalar(.42 * k); this.luce.color.copy(this.ledColor).multiplyScalar(2.6 * k); return [s, c];
   }
 }
 
 // Barca di un altro giocatore: arrivano posizione e velocità, fra un messaggio e l'altro si prosegue in avanti e l'errore si riassorbe piano
 export class Rivale {
-  constructor(id, nome, colore, scene, B, mat) { Object.assign(this, { id, nome, colore, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, r: 0, steer: 0, pitch: 0, roll: 0, plane: 0, speed: 0, ex: 0, ez: 0, ea: 0, d: null, urto: 0 }); monta(this, B, mat); this.ledColor.set(colore); this.led.material.color.copy(this.ledColor).multiplyScalar(2.6); this.mesh.visible = false; scene.add(this.mesh); }
+  constructor(id, nome, colore, scene, B, mat, tipo) { Object.assign(this, { id, nome, colore, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, r: 0, steer: 0, pitch: 0, roll: 0, plane: 0, speed: 0, ex: 0, ez: 0, ea: 0, d: null, urto: 0, salto: 0 }); monta(this, B, mat, tipo); this.ledColor.set(colore); this.luce.color.copy(this.ledColor).multiplyScalar(2.6); this.mesh.visible = false; scene.add(this.mesh); }
   posto(x, z, a) { Object.assign(this, { x, z, a, ex: 0, ez: 0, ea: 0, y: 0, d: [-1e6, x, z, a, 0, 0, 0, 0, 0, 0] }); }
   ricevi(d, t) { if (this.d && d[0] < this.d[0]) return; const { x, z, a } = this; this.d = d; this.avanti(t); const k = Math.hypot(x - this.x, z - this.z); if (k < 14) { this.ex = x - this.x; this.ez = z - this.z; this.ea = wrapAngle(a - this.a); } else this.ex = this.ez = this.ea = 0; }
   avanti(t) { const [t0, x, z, a, vx, vz, r] = this.d, q = clamp(t - t0, 0, .5), b = r * q * .5, c = Math.cos(b), s = Math.sin(b), f = q > .49 && t - t0 > 1.2 ? 0 : 1; this.vx = (vx * c + vz * s) * f; this.vz = (vz * c - vx * s) * f; this.x = x + (vx * c + vz * s) * q; this.z = z + (vz * c - vx * s) * q; this.a = wrapAngle(a + r * q); this.r = r; }
   update(dt, t, map, waves, vicino) {
-    if (!this.d) return; this.avanti(t); const k = Math.exp(-7 * dt); this.ex *= k; this.ez *= k; this.ea *= k; this.x += this.ex; this.z += this.ez; this.a = wrapAngle(this.a + this.ea); const d = map.sample(this.x, this.z) - .8; if (d < 0) { const g = map.grad(this.x, this.z); this.x -= g[0] * d; this.z -= g[1] * d; }
+    if (!this.d) return; this.avanti(t); const k = Math.exp(-7 * dt); this.ex *= k; this.ez *= k; this.ea *= k; this.x += this.ex; this.z += this.ez; this.a = wrapAngle(this.a + this.ea); const { F } = this, d = map.sample(this.x, this.z) - (F.raggio - .2); if (d < 0) { const g = map.grad(this.x, this.z); this.x -= g[0] * d; this.z -= g[1] * d; }
     const b = this.d[8], v = this.speed = Math.hypot(this.vx, this.vz); this.turbo = !!(b & 1); this.cargo.visible = !!(b & 2); if (!!(b & 4) !== !!this.truccata) this.vesti(b & 4); this.steer = damp(this.steer, this.d[7], 7, dt); this.plane = damp(this.plane, smooth(5, 15, v), 2.5, dt); this.urto = Math.max(0, this.urto - dt);
-    waves.stamp(this.x, this.z, this.a, 5.6, 2, .32); const s = Math.sin(this.a), c = Math.cos(this.a); if (v > 3) waves.foam(this.x - s * 3.1, this.z - c * 3.1, 1.15, dt * v * .8); this.mesh.visible = vicino; if (!vicino) return;
-    floatPose(this, waves, 5.6, 2, dt, 6); if (this.motor) this.motor.rotation.y = this.steer * .42; this.led.material.color.copy(this.ledColor).multiplyScalar(this.turbo ? 4.4 : 2.6); this.mesh.position.set(this.x, this.y + this.plane * .16 - .06, this.z); this.mesh.rotation.set(this.pitch - .10 * this.plane, this.a, this.roll - this.r * smooth(2, 12, v) * .2); this.mesh.updateMatrixWorld(true);
+    waves.stamp(this.x, this.z, this.a, F.len, F.beam, F.immersa); const s = Math.sin(this.a), c = Math.cos(this.a); if (v > 3) waves.foam(this.x - s * F.poppa, this.z - c * F.poppa, F.beam * .57, dt * v * .8); this.salto = Math.max(0, this.salto - dt); this.mesh.visible = vicino; if (!vicino) return;
+    floatPose(this, waves, F.len, F.beam, dt, 6); if (this.motor) this.motor.rotation.y = this.steer * .42; this.luce.color.copy(this.ledColor).multiplyScalar(this.turbo ? 4.4 : 2.6); this.mesh.position.set(this.x, this.y + (this.plane * .16 - .06) * F.plana - F.pesca + Math.sin(this.salto / .9 * Math.PI) * 1.1, this.z); this.mesh.rotation.set(this.pitch - .10 * this.plane * F.plana, this.a, this.roll - this.r * smooth(2, 12, v) * .2); this.mesh.updateMatrixWorld(true);
   }
-  togli() { this.mesh.removeFromParent(); this.led.material.dispose(); }
+  togli() { this.mesh.removeFromParent(); this.luce.dispose(); }
 }
 
 export class Traffic {
@@ -180,7 +198,7 @@ export class Traffic {
       if (s + look < l) { const w = off(o.edge.w); tx = A.x + ux * (s + look) - uz * w; tz = A.z + uz * (s + look) + ux * w; } else { const C = N[o.after], m = o.next.len || 1, qx = (C.x - B.x) / m, qz = (C.z - B.z) / m, w = off(o.next.w), k = Math.min(s + look - l, m); tx = B.x + qx * k - qz * w; tz = B.z + qz * k + qx * w; }
       if (s > l - 2 - o.len * .15) { o.from = o.to; o.to = o.after; o.edge = o.next; this.pick(o); }
       const want = Math.atan2(tx - o.x, tz - o.z), da = wrapAngle(want - o.a), turn = o.kind === 'vaporetto' ? .42 : o.kind === 'gondola' ? .55 : .95; o.a = wrapAngle(o.a + clamp(da * 1.6, -turn, turn) * dt);
-      const fx = Math.sin(o.a), fz = Math.cos(o.a); let v = o.vmax * (1 - .6 * smooth(.3, 1.3, Math.abs(da))); for (const q of [...this.list, P]) { if (q === o || q.dead) continue; const dx = q.x - o.x, dz = q.z - o.z, f = dx * fx + dz * fz, g = Math.abs(-dx * fz + dz * fx), r = o.len / 2 + (q.len || 5.6) / 2 + 3; if (f > 0 && f < r + 4 && g < (o.beam + (q.beam || 2)) / 2 + .5) { v = Math.min(v, Math.max(0, (f - r) * .8)); if (q === P && v < .3 && o.edge.w < 16) o.wait = (o.wait || 0) + dt; } } if (o.wait > 1.4) { o.back = 3.5; o.wait = 0; } if (o.back > 0) { o.back -= dt; v = -1.9; } o.sp = damp(o.sp, v, 1.2, dt);
+      const fx = Math.sin(o.a), fz = Math.cos(o.a); let v = o.vmax * (1 - .6 * smooth(.3, 1.3, Math.abs(da))); for (const q of [...this.list, P]) { if (q === o || q.dead) continue; const dx = q.x - o.x, dz = q.z - o.z, f = dx * fx + dz * fz, g = Math.abs(-dx * fz + dz * fx), r = o.len / 2 + (q.len || 5.6) / 2 + 3; if (f > 0 && f < r + 4 && g < (o.beam + (q.beam || 2)) / 2 + .5) { v = Math.min(v, Math.max(0, (f - r) * .8)); if (q === P && v < .3 && o.edge.w < 16) o.wait = (o.wait || 0) + dt; } } if (o.wait > 1.4) { o.back = 3.5; o.wait = 0; } if (o.back > 0) { o.back -= dt; v = -1.9; } if (o.fermo > 0) { o.fermo -= dt; v = 0; } o.sp = damp(o.sp, v, 1.2, dt);
       o.kx *= Math.exp(-1.6 * dt); o.kz *= Math.exp(-1.6 * dt); o.x += (fx * o.sp + o.kx) * dt; o.z += (fz * o.sp + o.kz) * dt;
       for (const [q, r] of o.shape) { const px = o.x + fx * q, pz = o.z + fz * q, d = map.sample(px, pz) - r; if (d < 0) { const [nx, nz] = map.grad(px, pz); o.x -= nx * d * .5; o.z -= nz * d * .5; const cr = (fz * q * nx - fx * q * nz); o.a += clamp(cr * -d * .02, -.02, .02); } }
       return true;
@@ -194,7 +212,7 @@ export class Traffic {
       o.ghost = Math.max(0, (o.ghost || 0) - dt); if (o.hold > 1.8) { o.hold = 0; o.ghost = 5; }
       if (pd < o.len / 2 + 6 && !o.ghost) {
         const ps = Math.sin(P.a), pc = Math.cos(P.a); let gap = 1e9, hit = 0;
-        for (const [q, r] of o.shape) for (const [p, r2] of P.shape) { const ax = o.x + fx * q, az = o.z + fz * q, bx = P.x + ps * p, bz = P.z + pc * p, dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz) || .01, g = d - r - r2; gap = Math.min(gap, g); if (g < 0) { const nx = dx / d, nz = dz / d, sh = o.mass / (1 + o.mass), j = P.push(bx - nx * r2, bz - nz * r2, nx, nz, -g, .35, fx * o.sp + o.kx, fz * o.sp + o.kz, .4 + .6 * sh); o.x += nx * g * (1 - sh); o.z += nz * g * (1 - sh); o.kx -= nx * j * .9 / o.mass; o.kz -= nz * j * .9 / o.mass; if (j > hit) { hit = j; P.hx = bx - nx * r2; P.hz = bz - nz * r2; } } }
+        for (const [q, r] of o.shape) for (const [p, r2] of P.shape) { const ax = o.x + fx * q, az = o.z + fz * q, bx = P.x + ps * p, bz = P.z + pc * p, dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz) || .01, g = d - r - r2; gap = Math.min(gap, g); if (g < 0) { const nx = dx / d, nz = dz / d, sh = o.mass / (P.F.massa + o.mass), j = P.push(bx - nx * r2, bz - nz * r2, nx, nz, -g, .35, fx * o.sp + o.kx, fz * o.sp + o.kz, .4 + .6 * sh); o.x += nx * g * (1 - sh); o.z += nz * g * (1 - sh); o.kx -= nx * j * .9 / o.mass; o.kz -= nz * j * .9 / o.mass; if (j > hit) { hit = j; P.hx = bx - nx * r2; P.hz = bz - nz * r2; } } }
         o.hold = gap < .2 && P.real < 1.6 ? (o.hold || 0) + dt : Math.max(0, (o.hold || 0) - dt * .3); if (hit > .8) { o.touched = 1.5; ev.bump(o, hit); } else if (gap < 1.5 && P.speed > 8.5 && !o.near) { o.near = true; o.pass = 0; } if (o.near && !o.done) { o.pass += dt; if (o.touched > 0) { o.near = false; } else if (gap > 2.2) { o.done = true; ev.graze(o); } }
       } else if (pd > 16) { o.near = false; o.done = false; }
       o.touched = Math.max(0, (o.touched || 0) - dt); o.say = Math.max(0, o.say - dt); if (o.kind === 'gondola' && pd < 16 && P.speed > 9 && !o.say) { o.say = 9; ev.shout(o); }

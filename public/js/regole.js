@@ -1,5 +1,9 @@
 // Regole delle gare, usate sia dal gioco sia dal server.
-export const MAX = 4, OPZIONI = { vince: ['arrivo', 'punti'], consegne: [1, 3, 5], urti: [true, false] };
+export const MAX = 4, OPZIONI = { vince: ['arrivo', 'punti'], consegne: [1, 3, 5], urti: [true, false], congegni: [true, false] };
+// congegno di ogni barca e secondi di ricarica; PRIMO sono i secondi dal via prima dei quali nessuno può usarlo
+export const CONGEGNI = { barchino: ['onda', 15], taxi: ['fumo', 16], topo: ['rete', 13], gondola: ['olio', 13], pompiera: ['getto', 15], moto: ['siluro', 17] }, BARCHE = Object.keys(CONGEGNI), PRIMO = 8;
+// punti a chi colpisce un avversario, nelle gare a punti
+export const COLPO = 50;
 // chi consegna prima prende un premio più alto; tutto si riduce con lo stato della merce
 const PREMI = [400, 250, 100, 0], CONSEGNA = 1000;
 export const premio = (integro, posto) => Math.round((CONSEGNA + (PREMI[posto] ?? 0)) * integro);

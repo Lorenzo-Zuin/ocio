@@ -71,14 +71,14 @@ export class Water {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); this.rt.texture.generateMipmaps = false;
     this.cam = new THREE.PerspectiveCamera(); this.tm = new THREE.Matrix4();
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { ...U, tRef: { value: this.rt.texture }, uTM: { value: this.tm }, tRip: { value: rippleTexture() }, uHull: { value: new THREE.Vector4(0, 0, 1, 0) } },
+      uniforms: { ...U, tRef: { value: this.rt.texture }, uTM: { value: this.tm }, tRip: { value: rippleTexture() }, uHull: { value: new THREE.Vector4(0, 0, 1, 0) }, uHullD: { value: new THREE.Vector2(2.5, .8) } },
       vertexShader: 'precision highp float; uniform float uT; uniform mat4 uTM; varying vec3 vW; varying vec4 vR;\n' + WAVE + `void main(){ vec4 w=modelMatrix*vec4(position,1.); w.y=uSimC.z; vR=uTM*w; w.y=ambWave(w.xz)+simAt(w.xz).x; vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
       fragmentShader: 'precision highp float; uniform float uT;\n' + WAVE + LIT + /* glsl */`
-        varying vec3 vW; varying vec4 vR; uniform sampler2D tRef,tRip; uniform vec4 uHull;
+        varying vec3 vW; varying vec4 vR; uniform sampler2D tRef,tRip; uniform vec4 uHull; uniform vec2 uHullD;
         vec4 rip(vec2 p){ return texture2D(tRip,p); }
         void main(){
           vec2 p=vW.xz; vec2 hb=vec2(dot(p-uBoat.xz,uHull.xy),dot(p-uBoat.xz,vec2(-uHull.y,uHull.x)));
-          if(uHull.z>.5){ float t=hb.x/2.5; if(abs(hb.y)<.80*(1.-pow(max(t,0.),3.))&&abs(t)<1.) discard; }   // interno dello scafo
+          if(uHull.z>.5){ float t=hb.x/uHullD.x; if(abs(hb.y)<uHullD.y*(1.-pow(uHull.w>.5?abs(t):max(t,0.),3.))&&abs(t)<1.) discard; }   // interno dello scafo
           float dist=distance(vW,cameraPosition), near=exp(-dist*.012);
           float op=openness(p); vec2 e=vec2(.5,0.); vec2 g=(.02+.17*smoothstep(.2,1.,op))*(vec2(.31,.16)*cos(dot(p,vec2(.31,.16))+uT*1.85)+vec2(-.154,.308)*cos(dot(p,vec2(-.22,.44))+uT*2.2)+vec2(.279,-.2295)*cos(dot(p,vec2(.62,-.51))+uT*2.8)+vec2(-.33,-.18)*cos(dot(p,vec2(-1.1,-.6))+uT*3.5));
           vec2 sd_=abs(p-uSimC.xy); bool nearSim=max(sd_.x,sd_.y)<61.; if(nearSim) g+=vec2(simAt(p+e.xy).x-simAt(p-e.xy).x, simAt(p+e.yx).x-simAt(p-e.yx).x);

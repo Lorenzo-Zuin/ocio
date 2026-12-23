@@ -1,19 +1,19 @@
 // Stanza di gara: posti, opzioni, partenza comune, tappe e punteggi. Le posizioni delle barche passano senza essere salvate.
 import { DurableObject } from 'cloudflare:workers';
-import { MAX, OPZIONI, ordina, premio, malus, pulisci } from '../public/js/regole.js';
+import { MAX, OPZIONI, BARCHE, CONGEGNI, PRIMO, COLPO, ordina, premio, malus, pulisci } from '../public/js/regole.js';
 
 const ASSENZA = 25_000, VUOTA = 3 * 60_000, MAI_USATA = 10 * 60_000, GRIGLIA = 20_000, CONTO = 4_000, ULTIMI = { arrivo: 60_000, punti: 90_000 }, DURATA = 15 * 60_000, SCRITTA = 2048;
 const TOKEN = /^[0-9a-f-]{36}$/;
 
 export class Stanza extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.s = null; this.resta = new Map(); this.ritmo = new Map(); this.traffico = new WeakMap();
+    super(ctx, env); this.s = null; this.resta = new Map(); this.ritmo = new Map(); this.lanci = new Map(); this.traffico = new WeakMap();
     ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('stanza')) ?? null; });
   }
 
   async crea(codice) {
     if (this.s) return false;
-    this.s = { codice, fase: 'attesa', capo: '', seq: 0, gara: 0, opz: { vince: 'arrivo', consegne: 3, urti: true }, giocatori: [], seme: 0, griglia: null, partenza: null, scade: null, vuota: Date.now() + MAI_USATA - VUOTA, avviso: '' };
+    this.s = { codice, fase: 'attesa', capo: '', seq: 0, gara: 0, opz: { vince: 'arrivo', consegne: 3, urti: true, congegni: true }, giocatori: [], seme: 0, griglia: null, partenza: null, scade: null, vuota: Date.now() + MAI_USATA - VUOTA, avviso: '' };
     await this.salva(); return true;
   }
 
@@ -32,10 +32,13 @@ export class Stanza extends DurableObject {
     switch (m.t) {
       case 'p': return this.posizione(ws, io, m.d);
       case 'opzioni': { if (s.fase !== 'attesa' || io.id !== s.capo) return; for (const k in OPZIONI) if (OPZIONI[k].includes(m[k])) s.opz[k] = m[k]; s.avviso = ''; return this.avvisa(); }
+      case 'barca': if (s.fase !== 'attesa' || !BARCHE.includes(m.b) || io.barca === m.b) return; io.barca = m.b; return this.avvisa([], Date.now() - this.salvata > 5000);
       case 'via': return this.via(io);
       case 'pronto': { if (s.fase !== 'griglia' && s.fase !== 'gara') return; io.pronto = true; io.impronta = String(m.h).slice(0, 16); if (s.fase === 'griglia') this.forseParte(); return this.avvisa(); }
       case 'tappa': return this.tappa(io, m);
       case 'urto': return this.urto(io, m);
+      case 'congegno': return this.congegno(ws, io, m);
+      case 'colpito': return this.colpito(io, m);
       case 'ancora': if (s.fase === 'fine' && io.id === s.capo) { this.inAttesa(); return this.avvisa(); } return;
       case 'esci': ws.serializeAttachment(null); ws.close(1000, 'ciao'); return this.lascia(io, true);
     }
@@ -51,7 +54,7 @@ export class Stanza extends DurableObject {
     else {
       if (s.fase !== 'attesa') return this.rifiuta(ws, 'in gara', 4409); if (s.giocatori.length >= MAX) return this.rifiuta(ws, 'piena', 4403);
       const base = pulisci(m.nome); let nome = base; for (let n = 2; s.giocatori.some(p => p.nome === nome); n++) nome = `${base} ${n}`;
-      io = { id: `g${++s.seq}`, chi: m.chi, nome, colore: [0, 1, 2, 3].find(c => s.giocatori.every(p => p.colore !== c)), assente: null, uscito: false, pronto: false, impronta: '', corsia: 0, passo: 0, punti: 0, fine: null, vinte: 0, urti: 0 }; s.giocatori.push(io);
+      io = { id: `g${++s.seq}`, chi: m.chi, nome, colore: [0, 1, 2, 3].find(c => s.giocatori.every(p => p.colore !== c)), barca: BARCHE.includes(m.barca) ? m.barca : BARCHE[0], assente: null, uscito: false, pronto: false, impronta: '', corsia: 0, passo: 0, punti: 0, fine: null, vinte: 0, urti: 0 }; s.giocatori.push(io);
     }
     ws.serializeAttachment({ id: io.id }); s.vuota = null; if (!s.giocatori.some(p => p.id === s.capo && p.assente === null)) s.capo = io.id; return this.avvisa();
   }
@@ -67,7 +70,7 @@ export class Stanza extends DurableObject {
   via(io) {
     const s = this.s; if (s.fase !== 'attesa' || io.id !== s.capo || this.presenti().length < 2) return; s.giocatori = this.presenti(); s.gara++; s.avviso = '';
     s.giocatori.forEach((p, i, l) => Object.assign(p, { pronto: false, impronta: '', corsia: (i + s.gara) % l.length, passo: 0, punti: 0, fine: null, urti: 0 }));
-    Object.assign(s, { fase: 'griglia', seme: crypto.getRandomValues(new Uint32Array(1))[0], griglia: Date.now() + GRIGLIA, partenza: null, scade: null }); this.resta.clear(); return this.avvisa();
+    Object.assign(s, { fase: 'griglia', seme: crypto.getRandomValues(new Uint32Array(1))[0], griglia: Date.now() + GRIGLIA, partenza: null, scade: null }); this.resta.clear(); this.lanci.clear(); return this.avvisa();
   }
   // si parte quando tutti hanno calcolato lo stesso percorso; l'impronta diversa indica una pagina non aggiornata
   forseParte(subito = false) {
@@ -86,14 +89,27 @@ export class Stanza extends DurableObject {
     const s = this.s, ora = Date.now(); if (s.fase !== 'gara' || s.opz.vince !== 'punti' || io.fine !== null || ora < s.partenza || ora - (this.ritmo.get(io.id) ?? 0) < 500) return; this.ritmo.set(io.id, ora);
     const v = malus(m.q); io.punti -= v; io.urti++; return this.avvisa([{ e: 'urto', id: io.id, punti: -v }], ora - this.salvata > 5000);
   }
+  // il lancio di un congegno passa agli altri senza essere salvato; la ricarica si controlla qui, con mezzo secondo di tolleranza
+  congegno(ws, io, m) {
+    const s = this.s, ora = Date.now(), [k, ricarica] = CONGEGNI[io.barca] ?? CONGEGNI[BARCHE[0]], l = this.lanci.get(io.id) ?? [], prima = l[l.length - 1];
+    if (s.fase !== 'gara' || !s.opz.congegni || io.fine !== null || ora < s.partenza + PRIMO * 1000 - 500 || !Number.isInteger(m.n) || !Array.isArray(m.d) || m.d.length !== 4 || !m.d.every(v => typeof v === 'number' && Math.abs(v) < 1e5)) return;
+    if (prima && (m.n <= prima.n || ora - prima.ora < ricarica * 1000 - 500)) return; l.push({ n: m.n, ora, presi: [] }); if (l.length > 3) l.shift(); this.lanci.set(io.id, l);
+    const b = s.giocatori.some(p => p.id === m.b && p !== io) ? m.b : ''; this.inoltra(ws, { t: 'congegno', id: io.id, k, n: m.n, d: m.d, b });
+  }
+  // è chi viene colpito a dirlo: una volta per lancio, e a punti il colpo vale per chi lo ha lanciato
+  colpito(io, m) {
+    const s = this.s, ora = Date.now(), da = s.giocatori.find(p => p.id === m.da && p !== io), o = da && this.lanci.get(da.id)?.find(q => q.n === m.n); if (s.fase !== 'gara' || io.fine !== null || !o || o.presi.includes(io.id) || ora - o.ora > 25_000) return; o.presi.push(io.id);
+    const punti = s.opz.vince === 'punti' && da.fine === null ? COLPO : 0; da.punti += punti; return this.avvisa([{ e: 'colpito', id: io.id, da: da.id, n: m.n, punti }], ora - this.salvata > 5000);
+  }
   // chi perde la connessione ha qualche secondo per rientrare prima di essere considerato fuori
   forseFinisce() { const ora = Date.now(); if (!this.s.giocatori.some(p => p.fine === null && !p.uscito && (p.assente === null || ora < p.assente + ASSENZA))) this.fine(); }
   fine() { const s = this.s; if (s.fase !== 'gara') return; Object.assign(s, { fase: 'fine', scade: null }); s.giocatori = ordina(s.giocatori, s.opz.vince, this.resta); s.giocatori[0].vinte++; }
   inAttesa() { const s = this.s; s.giocatori = this.presenti(); Object.assign(s, { fase: 'attesa', griglia: null, partenza: null, scade: null, avviso: '' }); }
   posizione(ws, io, d) {
     if (this.s.fase !== 'gara' || !Array.isArray(d) || d.length !== 10 || !d.every(v => typeof v === 'number' && Math.abs(v) < 1e7)) return; this.resta.set(io.id, d[9]);
-    const t = JSON.stringify({ t: 'p', id: io.id, d }); for (const w of this.ctx.getWebSockets()) if (w !== ws && this.id(w)) try { w.send(t); } catch { }
+    this.inoltra(ws, { t: 'p', id: io.id, d });
   }
+  inoltra(ws, m) { const t = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) if (w !== ws && this.id(w)) try { w.send(t); } catch { } }
 
   // ---- tempo ----
   async alarm() {

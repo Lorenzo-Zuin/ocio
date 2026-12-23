@@ -34,7 +34,7 @@ export class Sound {
     }
   }
   update(p, width, playing) {
-    if (!this.on) return; const t = this.cx.currentTime, r = p.rpm, f = 34 + r * 92 + (p.turbo ? 18 : 0) + (p.air > .1 ? 24 : 0); for (const [o, m] of this.osc) o.frequency.setTargetAtTime(f * m, t, .05); this.ef.frequency.setTargetAtTime(170 + r * 1500 + (p.turbo ? 700 : 0), t, .06); this.eg.gain.setTargetAtTime(playing ? .035 + r * .085 : .012, t, .08); this.trem.frequency.setTargetAtTime(9 + r * 26, t, .1); this.es.gain.setTargetAtTime(clamp(.42 - width * .02, .05, .42), t, .3);
+    if (!this.on) return; const t = this.cx.currentTime, r = p.rpm, f = (34 + r * 92 + (p.turbo ? 18 : 0) + (p.air > .1 ? 24 : 0)) * (this.tono = p.F?.tono ?? this.tono ?? 1); for (const [o, m] of this.osc) o.frequency.setTargetAtTime(f * m, t, .05); this.ef.frequency.setTargetAtTime(170 + r * 1500 + (p.turbo ? 700 : 0), t, .06); this.eg.gain.setTargetAtTime(playing ? .035 + r * .085 : .012, t, .08); this.trem.frequency.setTargetAtTime(9 + r * 26, t, .1); this.es.gain.setTargetAtTime(clamp(.42 - width * .02, .05, .42), t, .3);
     const s = clamp(p.speed / 22); this.wash.g.gain.setTargetAtTime(p.air > .1 ? .01 : s * s * .22, t, .08); this.wash.b.frequency.setTargetAtTime(500 + s * 1300, t, .1); this.hiss.g.gain.setTargetAtTime(p.drifting && p.air < .1 ? clamp(Math.abs(p.side) / 8) * .12 : 0, t, .06);
     this.heat = p.heat || 0; this.mf.frequency.setTargetAtTime(playing ? 420 + s * 2600 + this.heat * 3800 : 480, t, .5); this.mg.gain.setTargetAtTime(this.music ? (playing ? .34 : .22) : 0, t, .3);
   }
@@ -50,6 +50,16 @@ export class Sound {
     if (k === 'sirena') for (const [i, n] of [62, 66, 69, 74].entries()) { this.tone('sawtooth', mtof(n - 12), t + i * 1.25, .12, .10, 1.3, R); this.tone('triangle', mtof(n), t + i * 1.25, .12, .16, 1.2, M); }
     if (k === 'miao') { const o = this.tone('sawtooth', 520, t, .05, .16, .55, this.mf), q = this.tone('triangle', 520, t, .05, .22, .55, M); for (const x of [o, q]) { x.frequency.linearRampToValueAtTime(860, t + .16); x.frequency.linearRampToValueAtTime(430, t + .55); } }
     if (k === 'delfino') for (let i = 0; i < 4; i++) { const o = this.tone('sine', 2300, t + i * .11, .005, .07, .09, R); o.frequency.linearRampToValueAtTime(4600 + i * 300, t + i * .11 + .08); }
+    if (k === 'onda') { for (const [f, d] of [[62, .9], [46, 1.2]]) { const o = this.tone('sine', f * 2.2, t, .004, .8 * v, d, M); o.frequency.exponentialRampToValueAtTime(f * .6, t + d * .7); } this.burst('lowpass', 700, t, .5 * v, .6, M); this.burst('bandpass', 1400, t, .18 * v, .5, R); }
+    if (k === 'fumo') this.burst('highpass', 1800, t, .28 * v, 2.2, M, .5);
+    if (k === 'getto') { this.burst('bandpass', 1300, t, .5 * v, 2.7, M, .4); this.burst('highpass', 3600, t, .16 * v, 2.6, R, .4); }
+    if (k === 'lancio') { this.burst('lowpass', 1100, t, .45 * v, .35, M).frequency.exponentialRampToValueAtTime(220, t + .35); }
+    if (k === 'siluro') { const o = this.tone('sawtooth', 190, t, .01, .20 * v, .8, this.mf); o.frequency.exponentialRampToValueAtTime(620, t + .7); this.burst('bandpass', 1900, t, .35 * v, .7, M, .6); }
+    if (k === 'scoppio') { const o = this.tone('sine', 120, t, .002, .9 * v, .8, M); o.frequency.exponentialRampToValueAtTime(30, t + .6); this.burst('lowpass', 1600, t, .9 * v, .9, M).frequency.exponentialRampToValueAtTime(180, t + .9); this.burst('highpass', 2600, t + .1, .2 * v, 1.2, R); }
+    if (k === 'rete') for (let i = 0; i < 5; i++) this.tone('square', 95 - i * 13, t + i * .07, .003, .14, .07, M);
+    if (k === 'bip') this.tone('square', 1480, t, .002, .06, .05, M);
+    if (k === 'pronto') { this.tone('triangle', mtof(76), t, .004, .13, .12, M); this.tone('triangle', mtof(83), t + .08, .004, .13, .22, M); }
+    if (k === 'vuoto') this.tone('square', 130, t, .002, .05, .07, M);
     if (k === 'bell') for (let i = 0; i < (v | 0 || 1); i++) for (const [m, a, d] of [[.5, .30, 3.6], [1, .34, 3], [1.19, .2, 2.4], [1.5, .15, 1.9], [2, .2, 1.6], [2.74, .1, 1], [3.76, .05, .7]]) { this.tone('sine', 220 * m, t + i * 1.5, .004, a * .32, d, M); this.tone('sine', 220 * m, t + i * 1.5, .004, a * .32, d, R); }
   }
 }

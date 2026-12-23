@@ -15,7 +15,7 @@ const delfino = () => {
 export function createSegreti({ $, G, P, waves, scene, mat, snd, dice, schizzo, quieto }) {
   const g = { brillo: 0 }, visto = {}, fermo = {}; let mira = 0, tasti = [], lettere = '', bacino = 0, pausa = 0, salto = null, pesce = null, timer = 0;
   const cartello = t => { const c = $('segreto'); c.textContent = t; c.hidden = false; c.classList.remove('show'); void c.offsetWidth; c.classList.add('show'); clearTimeout(timer); timer = setTimeout(() => { c.hidden = true; }, 4200); };
-  const gondola = () => { P.vesti(!P.truccata); cartello(P.truccata ? 'Gondola truccata: 40 cavalli e un remo' : 'Si torna al barchino'); snd.play('done'); };
+  const gondola = () => { P.vesti(!P.truccata); cartello(P.truccata || P.tipo === 'gondola' ? 'Gondola truccata: 40 cavalli e un remo' : `Si torna alla barca di prima: ${P.F.nome}`); snd.play('done'); };
   const PAROLE = {
     ACQUAALTA() { mira = 1.02; snd.play('sirena'); cartello('Acqua alta: stivali ai piedi'); }, MOSE() { cartello(mira ? 'MOSE alzato: l’acqua si ritira' : 'MOSE alzato: ma l’acqua era già bassa'); mira = 0; snd.play('horn'); },
     SPRITZ() { g.brillo = 25; snd.play('style', 1); cartello('Uno spritz di troppo'); }, GONDOLA: gondola,
