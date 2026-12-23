@@ -7,7 +7,7 @@
   "preview_urls": false,
   "routes": [{ "pattern": "ocio.lorenzozuin.com", "custom_domain": true }],
   "send_metrics": false,
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/ws/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws/*"] },
   "dev": { "host": "localhost:8788" },
   "durable_objects": { "bindings": [{ "name": "STANZE", "class_name": "Stanza" }] },
   "ratelimits": [{ "name": "LIMITE", "namespace_id": "2027", "simple": { "limit": 30, "period": 60 } }],

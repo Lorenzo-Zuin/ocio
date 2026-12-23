@@ -1,4 +1,4 @@
-// Ingresso del sito: i file statici passano così come sono, le gare vanno alla stanza indicata dal codice.
+// Solo le gare passano di qui. I file statici li serve direttamente Cloudflare: il gioco resta aperto anche se le gare superano il limite giornaliero.
 import { Stanza } from './stanza.js';
 export { Stanza };
 
@@ -10,7 +10,6 @@ const caso = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), via = url.pathname;
-    if (url.protocol === 'http:' && url.hostname !== 'localhost') { url.protocol = 'https:'; return Response.redirect(url.href, 301); }
     const crea = via === '/api/stanza' && req.method === 'POST', entra = via.startsWith('/ws/');
     if (!crea && !entra) return via.startsWith('/api/') ? json({ errore: 'non trovato' }, 404) : env.ASSETS.fetch(req);
 
@@ -18,7 +17,7 @@ export default {
     // l'indirizzo serve solo al contatore delle richieste: non viene salvato
     const { success } = await env.LIMITE.limit({ key: req.headers.get('cf-connecting-ip') ?? 'locale' }); if (!success) return json({ errore: 'troppe richieste' }, 429);
     if (crea) {
-      for (let i = 0; i < 8; i++) { const codice = `${PAROLE[caso(PAROLE.length)]}-${100 + caso(900)}`; if (await env.STANZE.getByName(codice).crea(codice)) return json({ codice }); }
+      try { for (let i = 0; i < 8; i++) { const codice = `${PAROLE[caso(PAROLE.length)]}-${100 + caso(900)}`; if (await env.STANZE.getByName(codice).crea(codice)) return json({ codice }); } } catch (e) { console.error(e); return json({ errore: 'non disponibile' }, 503); }
       return json({ errore: 'nessun codice libero' }, 503);
     }
     const codice = via.slice(4).toUpperCase(); if (!CODICE.test(codice)) return json({ errore: 'codice' }, 400);

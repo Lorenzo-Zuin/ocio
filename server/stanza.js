@@ -84,7 +84,7 @@ export class Stanza extends DurableObject {
   }
   urto(io, m) {
     const s = this.s, ora = Date.now(); if (s.fase !== 'gara' || s.opz.vince !== 'punti' || io.fine !== null || ora < s.partenza || ora - (this.ritmo.get(io.id) ?? 0) < 500) return; this.ritmo.set(io.id, ora);
-    const v = malus(m.q); io.punti -= v; io.urti++; return this.avvisa([{ e: 'urto', id: io.id, punti: -v }]);
+    const v = malus(m.q); io.punti -= v; io.urti++; return this.avvisa([{ e: 'urto', id: io.id, punti: -v }], ora - this.salvata > 5000);
   }
   // chi perde la connessione ha qualche secondo per rientrare prima di essere considerato fuori
   forseFinisce() { const ora = Date.now(); if (!this.s.giocatori.some(p => p.fine === null && !p.uscito && (p.assente === null || ora < p.assente + ASSENZA))) this.fine(); }
@@ -97,6 +97,7 @@ export class Stanza extends DurableObject {
 
   // ---- tempo ----
   async alarm() {
+    this.sveglia = undefined;
     const s = this.s, ora = Date.now(); if (!s) return;
     if (s.vuota !== null && ora >= s.vuota + VUOTA) { for (const w of this.ctx.getWebSockets()) w.close(1001, 'chiusa'); this.s = null; return this.ctx.storage.deleteAll(); }
     if (s.fase === 'attesa' || s.fase === 'fine') s.giocatori = s.giocatori.filter(p => s.fase === 'fine' || p.assente === null || ora < p.assente + ASSENZA);
@@ -104,13 +105,14 @@ export class Stanza extends DurableObject {
     return this.avvisa();
   }
   async salva() {
-    const s = this.s, t = []; await this.ctx.storage.put('stanza', s); if (s.vuota !== null) t.push(s.vuota + VUOTA); if (s.griglia !== null) t.push(s.griglia); if (s.scade !== null) t.push(s.scade);
-    const ora = Date.now(); if (s.fase === 'attesa' || s.fase === 'gara') for (const p of s.giocatori) if (p.assente !== null && (s.fase === 'attesa' || p.assente + ASSENZA > ora)) t.push(p.assente + ASSENZA); if (t.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...t), ora + 20)); else await this.ctx.storage.deleteAlarm();
+    const s = this.s, t = []; this.salvata = Date.now(); await this.ctx.storage.put('stanza', s); if (s.vuota !== null) t.push(s.vuota + VUOTA); if (s.griglia !== null) t.push(s.griglia); if (s.scade !== null) t.push(s.scade);
+    const ora = Date.now(); if (s.fase === 'attesa' || s.fase === 'gara') for (const p of s.giocatori) if (p.assente !== null && (s.fase === 'attesa' || p.assente + ASSENZA > ora)) t.push(p.assente + ASSENZA); const q = t.length ? Math.max(Math.min(...t), ora + 20) : null; if (q === this.sveglia) return; this.sveglia = q; if (q) await this.ctx.storage.setAlarm(q); else await this.ctx.storage.deleteAlarm();
   }
 
   // ---- messaggi ----
-  async avvisa(ev = []) {
-    await this.salva(); const { giocatori, vuota, seq, ...s } = this.s, stanza = { ...s, giocatori: giocatori.map(({ chi, impronta, assente, ...p }) => ({ ...p, assente: assente !== null })) };
+  // gli incidenti sono tanti: si salvano al massimo ogni 5 secondi, oppure con la tappa successiva
+  async avvisa(ev = [], salva = true) {
+    if (salva) await this.salva(); const { giocatori, vuota, seq, ...s } = this.s, stanza = { ...s, giocatori: giocatori.map(({ chi, impronta, assente, ...p }) => ({ ...p, assente: assente !== null })) };
     for (const w of this.ctx.getWebSockets()) { const tu = this.id(w); if (tu) this.manda(w, { t: 'stato', ora: Date.now(), tu, stanza, ev }); }
   }
   id(ws) { return ws.deserializeAttachment()?.id ?? null; }
