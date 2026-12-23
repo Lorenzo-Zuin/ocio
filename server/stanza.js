@@ -1,14 +1,15 @@
 // Stanza di gara: posti, opzioni, partenza comune, tappe e punteggi. Le posizioni delle barche passano senza essere salvate.
 import { DurableObject } from 'cloudflare:workers';
 import { MAX, OPZIONI, BARCHE, CONGEGNI, PRIMO, COLPO, ordina, premio, malus, pulisci } from '../public/js/regole.js';
+import { volgare } from './nomi.mjs';
 
-const ASSENZA = 25_000, VUOTA = 3 * 60_000, MAI_USATA = 10 * 60_000, GRIGLIA = 20_000, CONTO = 4_000, ULTIMI = { arrivo: 60_000, punti: 90_000 }, DURATA = 15 * 60_000, SCRITTA = 2048;
+const ASSENZA = 25_000, VUOTA = 3 * 60_000, MAI_USATA = 10 * 60_000, GRIGLIA = 20_000, CONTO = 4_000, ULTIMI = { arrivo: 60_000, punti: 90_000 }, DURATA = 15 * 60_000, SCRITTA = 2048, CONTROLLO = 6 * 3_600_000;
 const TOKEN = /^[0-9a-f-]{36}$/;
 
 export class Stanza extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.s = null; this.resta = new Map(); this.ritmo = new Map(); this.lanci = new Map(); this.traffico = new WeakMap();
-    ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('stanza')) ?? null; });
+    ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('stanza')) ?? null; await this.appello(); });
   }
 
   async crea(codice) {
@@ -53,7 +54,7 @@ export class Stanza extends DurableObject {
     if (io) { for (const w of this.ctx.getWebSockets()) if (w !== ws && this.id(w) === io.id) { w.serializeAttachment(null); this.rifiuta(w, 'doppia', 4001); } io.assente = null; io.uscito = false; }
     else {
       if (s.fase !== 'attesa') return this.rifiuta(ws, 'in gara', 4409); if (s.giocatori.length >= MAX) return this.rifiuta(ws, 'piena', 4403);
-      const base = pulisci(m.nome); let nome = base; for (let n = 2; s.giocatori.some(p => p.nome === nome); n++) nome = `${base} ${n}`;
+      const pulito = pulisci(m.nome), base = volgare(pulito) ? 'Barcaiolo' : pulito; let nome = base; for (let n = 2; s.giocatori.some(p => p.nome === nome); n++) nome = `${base} ${n}`;
       io = { id: `g${++s.seq}`, chi: m.chi, nome, colore: [0, 1, 2, 3].find(c => s.giocatori.every(p => p.colore !== c)), barca: BARCHE.includes(m.barca) ? m.barca : BARCHE[0], assente: null, uscito: false, pronto: false, impronta: '', corsia: 0, passo: 0, punti: 0, fine: null, vinte: 0, urti: 0 }; s.giocatori.push(io);
     }
     ws.serializeAttachment({ id: io.id }); s.vuota = null; if (!s.giocatori.some(p => p.id === s.capo && p.assente === null)) s.capo = io.id; return this.avvisa();
@@ -65,6 +66,8 @@ export class Stanza extends DurableObject {
     if (s.fase === 'griglia') this.forseParte(); else if (s.fase === 'gara') this.forseFinisce(); return this.avvisa();
   }
   presenti() { return this.s.giocatori.filter(p => p.assente === null); }
+  // una connessione può cadere senza avviso, per esempio dopo un riavvio: chi non ne ha più una risulta assente, così la stanza vuota si cancella
+  async appello() { const s = this.s; if (!s) return; const qui = new Set(this.ctx.getWebSockets().map(w => this.id(w))); for (const p of s.giocatori) if (p.assente === null && !qui.has(p.id)) await this.lascia(p, false); }
 
   // ---- gara ----
   via(io) {
@@ -114,7 +117,7 @@ export class Stanza extends DurableObject {
   // ---- tempo ----
   async alarm() {
     this.sveglia = undefined;
-    const s = this.s, ora = Date.now(); if (!s) return;
+    const s = this.s, ora = Date.now(); if (!s) return; await this.appello();
     if (s.vuota !== null && ora >= s.vuota + VUOTA) { for (const w of this.ctx.getWebSockets()) w.close(1001, 'chiusa'); this.s = null; return this.ctx.storage.deleteAll(); }
     if (s.fase === 'attesa' || s.fase === 'fine') s.giocatori = s.giocatori.filter(p => s.fase === 'fine' || p.assente === null || ora < p.assente + ASSENZA);
     if (s.fase === 'griglia' && ora >= s.griglia) { this.forseParte(true); if (s.fase === 'griglia') { this.inAttesa(); s.avviso = 'tempo'; } } if (s.fase === 'gara') { if (ora >= s.scade) this.fine(); else this.forseFinisce(); }
@@ -122,7 +125,9 @@ export class Stanza extends DurableObject {
   }
   async salva() {
     const s = this.s, t = []; this.salvata = Date.now(); await this.ctx.storage.put('stanza', s); if (s.vuota !== null) t.push(s.vuota + VUOTA); if (s.griglia !== null) t.push(s.griglia); if (s.scade !== null) t.push(s.scade);
-    const ora = Date.now(); if (s.fase === 'attesa' || s.fase === 'gara') for (const p of s.giocatori) if (p.assente !== null && (s.fase === 'attesa' || p.assente + ASSENZA > ora)) t.push(p.assente + ASSENZA); const q = t.length ? Math.max(Math.min(...t), ora + 20) : null; if (q === this.sveglia) return; this.sveglia = q; if (q) await this.ctx.storage.setAlarm(q); else await this.ctx.storage.deleteAlarm();
+    const ora = Date.now(); if (s.fase === 'attesa' || s.fase === 'gara') for (const p of s.giocatori) if (p.assente !== null && (s.fase === 'attesa' || p.assente + ASSENZA > ora)) t.push(p.assente + ASSENZA); 
+    // senza altre scadenze resta un controllo ogni sei ore, che non si sposta a ogni salvataggio: una stanza che nessuno sveglia più non resta salvata per sempre
+    const q = t.length ? Math.max(Math.min(...t), ora + 20) : this.guardia && this.sveglia > ora ? this.sveglia : ora + CONTROLLO; this.guardia = !t.length; if (q === this.sveglia) return; this.sveglia = q; await this.ctx.storage.setAlarm(q);
   }
 
   // ---- messaggi ----
