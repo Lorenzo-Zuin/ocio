@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { MAX, OPZIONI, BARCHE, CONGEGNI, PRIMO, COLPO, ordina, premio, malus, pulisci } from '../public/js/regole.js';
 import { volgare } from './nomi.mjs';
 
-const ASSENZA = 25_000, VUOTA = 3 * 60_000, MAI_USATA = 10 * 60_000, GRIGLIA = 20_000, CONTO = 4_000, ULTIMI = { arrivo: 60_000, punti: 90_000 }, DURATA = 15 * 60_000, SCRITTA = 2048, CONTROLLO = 6 * 3_600_000;
+const ASSENZA = 25_000, VUOTA = 3 * 60_000, MAI_USATA = 10 * 60_000, GRIGLIA = 20_000, CONTO = 4_000, ULTIMI = { arrivo: 60_000, punti: 90_000 }, DURATA = 15 * 60_000, SCRITTA = 2048, CONTROLLO = 6 * 3_600_000, ANONIME = 8;
 const TOKEN = /^[0-9a-f-]{36}$/;
 
 export class Stanza extends DurableObject {
@@ -19,8 +19,13 @@ export class Stanza extends DurableObject {
   }
 
   async fetch() {
-    const { 0: client, 1: server } = new WebSocketPair(); this.ctx.acceptWebSocket(server); if (!this.s) this.rifiuta(server, 'assente', 4404);
+    const { 0: client, 1: server } = new WebSocketPair(); this.ctx.acceptWebSocket(server); if (!this.s) this.rifiuta(server, 'assente', 4404); else this.sfoltisci(server);
     return new Response(null, { status: 101, webSocket: client });
+  }
+  // chi si collega senza entrare in stanza non può accumulare connessioni: restano solo le ultime arrivate
+  sfoltisci(ultima) {
+    ultima.serializeAttachment({ da: Date.now() }); const da = w => w.deserializeAttachment()?.da ?? 0, anonime = this.ctx.getWebSockets().filter(w => !this.id(w)).sort((a, b) => da(a) - da(b));
+    for (const w of anonime.slice(0, -ANONIME)) try { w.close(1013, 'mai entrata'); } catch { /* già in chiusura */ }
   }
 
   async webSocketMessage(ws, testo) {

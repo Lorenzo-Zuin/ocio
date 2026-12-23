@@ -1,8 +1,8 @@
 // Prova del server delle gare: node test/server.mjs [indirizzo], con `npm run serve` acceso.
 import { volgare } from '../server/nomi.mjs';
-const B = process.argv[2] || 'http://localhost:8788', O = new URL(B).origin, w = ms => new Promise(r => setTimeout(r, ms)); let ok = 0, no = 0, rifiuti = 0;
+const B = process.argv[2] || 'http://localhost:8788', O = new URL(B).origin, LOCALE = new URL(B).hostname === 'localhost', w = ms => new Promise(r => setTimeout(r, ms)); let ok = 0, no = 0, rifiuti = 0;
 const vero = (c, t) => { c ? ok++ : no++; if (!c) console.log('NO  ' + t); };
-const stanza = async () => (await (await fetch(B + '/api/stanza', { method: 'POST', headers: { origin: O } })).json()).codice;
+const stanza = async (altri = {}) => (await (await fetch(B + '/api/stanza', { method: 'POST', headers: { origin: O, ...altri } })).json()).codice;
 class G {
   constructor(cod, nome, chi = crypto.randomUUID()) { Object.assign(this, { cod, nome, chi, s: null, ev: [], p: [], lanci: [], err: null, chiuso: null }); }
   apri(origin = O) { return new Promise((r, x) => { const k = this.ws = new WebSocket(B.replace('http', 'ws') + '/ws/' + this.cod, { headers: { origin } }); this.chiuso = null; k.onopen = () => { this.di({ t: 'entra', nome: this.nome, chi: this.chi }); }; k.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'stato') { this.s = m.stanza; this.tu = m.tu; this.ev.push(...m.ev); r(this); } if (m.t === 'p') this.p.push(m); if (m.t === 'congegno') this.lanci.push(m); if (m.t === 'errore') { this.err = m.motivo; r(this); } if (m.t === 'pong') this.pong = m; }; k.onclose = e => { this.chiuso = e.code; r(this); }; k.onerror = () => { this.chiuso ??= -1; if (origin === O) rifiuti++; r(this); }; }); }
@@ -47,4 +47,13 @@ const prove = {
   async senza() { const [a, b] = await gara(2, { vince: 'arrivo', congegni: false }); vero(a.s.opz.congegni === false, 'opzione congegni'); a.di({ t: 'ping', c: 1 }); await fino(() => a.pong); await w(a.s.partenza - a.pong.ora + 8200); a.di({ t: 'congegno', n: 82, d: [1, 2, 3, 4], b: '' }); await w(100); vero(!b.lanci.length, 'gara senza congegni'); for (const p of [a, b]) p.di({ t: 'esci' }); },
   async impronta() { const c = await stanza(), a = await new G(c, 'C4zzo').apri(), b = await new G(c, 'b').apri(); await w(50); vero(a.io.nome === 'Barcaiolo' && b.io.nome === 'b', 'nome volgare sostituito: ' + a.io.nome); a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); a.di({ t: 'pronto', h: '1' }); b.di({ t: 'pronto', h: '2' }); await fino(() => a.s.avviso); vero(a.s.fase === 'attesa' && a.s.avviso === 'percorso', 'percorsi diversi: non si parte'); },
 };
-await Promise.all(Object.entries(prove).map(async ([n, f]) => { try { await f(); } catch (e) { no++; console.log('NO  ' + n + ': ' + e.stack); } })); console.log(`${ok} riuscite, ${no} fallite${rifiuti ? `; ${rifiuti} connessioni rifiutate: il limite è 30 al minuto, riprovare fra un minuto` : ''}`); process.exit(no ? 1 : 0);
+// apre dieci connessioni, troppe da sommare alle altre prove: in locale dichiara un altro indirizzo e ha un contatore suo, sul sito vero aspetta il minuto dopo
+async function anonime() {
+  if (!LOCALE) await w(61_000); const altri = LOCALE ? { 'cf-connecting-ip': '192.0.2.1' } : {}, c = await stanza(altri), ws = [], aperte = () => ws.map(k => +(k.readyState === 1)).join('');
+  const collega = () => new Promise(r => { const k = new WebSocket(B.replace('http', 'ws') + '/ws/' + c, { headers: { origin: O, ...altri } }); ws.push(k); k.onopen = k.onerror = () => r(k); }), entra = (k, nome) => k.send(JSON.stringify({ t: 'entra', nome, chi: crypto.randomUUID() }));
+  const a = await collega(); let s = null; a.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'stato') s = m.stanza; }; entra(a, 'Bepi'); await fino(() => s);
+  for (let i = 0; i < 9; i++) { await collega(); await w(5); } await fino(() => aperte() !== '1111111111'); await w(150); vero(aperte() === '1011111111', 'mai entrate in stanza: si chiude la più vecchia e ne restano otto, aperte ' + aperte());
+  entra(ws[9], 'Nane'); await fino(() => s.giocatori.length === 2); vero(s?.giocatori.map(p => p.nome).join() === 'Bepi,Nane' && !s.giocatori.some(p => p.assente), 'chi è entrato resta e gli altri possono ancora entrare'); for (const k of ws) k.close();
+}
+const esegui = async ([n, f]) => { try { await f(); } catch (e) { no++; console.log('NO  ' + n + ': ' + e.stack); } };
+await Promise.all(Object.entries(prove).map(esegui)); await esegui(['anonime', anonime]); console.log(`${ok} riuscite, ${no} fallite${rifiuti ? `; ${rifiuti} connessioni rifiutate: il limite è 30 al minuto, riprovare fra un minuto` : ''}`); process.exit(no ? 1 : 0);
