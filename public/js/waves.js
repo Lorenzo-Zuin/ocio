@@ -9,7 +9,7 @@ export class Waves {
     this.map = map; const n = N * N;
     this.h = new Float32Array(n); this.v = new Float32Array(n); this.f = new Float32Array(n); this.mask = new Uint8Array(n); this.b0 = new Float32Array(n); this.b1 = new Float32Array(n); this.t0 = []; this.t1 = [];
     this.data = new Float32Array(n * 2); this.tex = new THREE.DataTexture(this.data, N, N, THREE.RGFormat, THREE.FloatType);
-    this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping; this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter; U.tSim.value = this.tex; this.time = 0; this.ox = null;
+    this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping; this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter; U.tSim.value = this.tex; this.time = 0; this.ox = null; this.marea = 0;
   }
   recenter(x, z) {
     const ox = Math.floor(x / DX) - N / 2, oz = Math.floor(z / DX) - N / 2, clear = (i, j) => { const k = (j & M) * N + (i & M); this.h[k] = this.v[k] = this.f[k] = this.b0[k] = this.b1[k] = 0; this.mask[k] = this.map.sample((i + .5) * DX, (j + .5) * DX) > .1 ? 1 : 0; };
@@ -19,7 +19,7 @@ export class Waves {
       for (let c = 0; c < Math.abs(sx); c++) { const i = sx > 0 ? this.ox + N + c : this.ox - 1 - c; for (let j = 0; j < N; j++) clear(i, oz + j); }
       for (let c = 0; c < Math.abs(sz); c++) { const j = sz > 0 ? this.oz + N + c : this.oz - 1 - c; for (let i = 0; i < N; i++) clear(ox + i, j); }
     }
-    this.ox = ox; this.oz = oz; U.uSimC.value.set(x, z);
+    this.ox = ox; this.oz = oz; U.uSimC.value.set(x, z, this.marea);
   }
   inside(x, z, m = 6) { const i = x / DX - this.ox, j = z / DX - this.oz; return i > m && j > m && i < N - m && j < N - m; }
   // volume di scafo immerso: spostandosi solleva l'acqua a prua e la richiama a poppa
@@ -49,7 +49,7 @@ export class Waves {
   }
   upload() { const { h, f, data } = this; for (let k = 0, o = 0; k < h.length; k++) { data[o++] = h[k]; data[o++] = f[k]; } this.tex.needsUpdate = true; }
   sim(x, z) { if (!this.inside(x, z, 2)) return 0; const u = x / DX - .5, w = z / DX - .5, i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, H = this.h, k = (p, q) => H[(q & M) * N + (p & M)]; return (k(i, j) * (1 - a) + k(i + 1, j) * a) * (1 - b) + (k(i, j + 1) * (1 - a) + k(i + 1, j + 1) * a) * b; }
-  ambient(x, z) { const o = clamp((clamp(this.map.sample(x, z) / 40) - .2) / .8), a = .02 + .17 * o * o * (3 - 2 * o), t = this.time; return a * (Math.sin(x * .31 + z * .16 + t * 1.85) + .7 * Math.sin(-x * .22 + z * .44 + t * 2.2) + .45 * Math.sin(x * .62 - z * .51 + t * 2.8) + .3 * Math.sin(-x * 1.1 - z * .6 + t * 3.5)); }
+  ambient(x, z) { const o = clamp((clamp(this.map.sample(x, z) / 40) - .2) / .8), a = .02 + .17 * o * o * (3 - 2 * o), t = this.time; return this.marea + a * (Math.sin(x * .31 + z * .16 + t * 1.85) + .7 * Math.sin(-x * .22 + z * .44 + t * 2.2) + .45 * Math.sin(x * .62 - z * .51 + t * 2.8) + .3 * Math.sin(-x * 1.1 - z * .6 + t * 3.5)); }
   height(x, z) { return this.ambient(x, z) + this.sim(x, z); }
 }
 
@@ -72,7 +72,7 @@ export class Water {
     this.cam = new THREE.PerspectiveCamera(); this.tm = new THREE.Matrix4();
     this.mat = new THREE.ShaderMaterial({
       uniforms: { ...U, tRef: { value: this.rt.texture }, uTM: { value: this.tm }, tRip: { value: rippleTexture() }, uHull: { value: new THREE.Vector4(0, 0, 1, 0) } },
-      vertexShader: 'precision highp float; uniform float uT; uniform mat4 uTM; varying vec3 vW; varying vec4 vR;\n' + WAVE + `void main(){ vec4 w=modelMatrix*vec4(position,1.); vR=uTM*w; w.y=ambWave(w.xz)+simAt(w.xz).x; vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      vertexShader: 'precision highp float; uniform float uT; uniform mat4 uTM; varying vec3 vW; varying vec4 vR;\n' + WAVE + `void main(){ vec4 w=modelMatrix*vec4(position,1.); w.y=uSimC.z; vR=uTM*w; w.y=ambWave(w.xz)+simAt(w.xz).x; vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
       fragmentShader: 'precision highp float; uniform float uT;\n' + WAVE + LIT + /* glsl */`
         varying vec3 vW; varying vec4 vR; uniform sampler2D tRef,tRip; uniform vec4 uHull;
         vec4 rip(vec2 p){ return texture2D(tRip,p); }
@@ -81,7 +81,7 @@ export class Water {
           if(uHull.z>.5){ float t=hb.x/2.5; if(abs(hb.y)<.80*(1.-pow(max(t,0.),3.))&&abs(t)<1.) discard; }   // interno dello scafo
           float dist=distance(vW,cameraPosition), near=exp(-dist*.012);
           float op=openness(p); vec2 e=vec2(.5,0.); vec2 g=(.02+.17*smoothstep(.2,1.,op))*(vec2(.31,.16)*cos(dot(p,vec2(.31,.16))+uT*1.85)+vec2(-.154,.308)*cos(dot(p,vec2(-.22,.44))+uT*2.2)+vec2(.279,-.2295)*cos(dot(p,vec2(.62,-.51))+uT*2.8)+vec2(-.33,-.18)*cos(dot(p,vec2(-1.1,-.6))+uT*3.5));
-          vec2 sd_=abs(p-uSimC); bool nearSim=max(sd_.x,sd_.y)<61.; if(nearSim) g+=vec2(simAt(p+e.xy).x-simAt(p-e.xy).x, simAt(p+e.yx).x-simAt(p-e.yx).x);
+          vec2 sd_=abs(p-uSimC.xy); bool nearSim=max(sd_.x,sd_.y)<61.; if(nearSim) g+=vec2(simAt(p+e.xy).x-simAt(p-e.xy).x, simAt(p+e.yx).x-simAt(p-e.yx).x);
           
           vec4 r1=rip(p*.061+uT*vec2(.011,.007)), r2=rip(p*.152*mat2(.8,.6,-.6,.8)-uT*vec2(.021,-.013)), r3=rip(p*.47*mat2(.6,-.8,.8,.6)+uT*vec2(.03,.041));
           vec2 dt=(r1.xy-.502)*.34+(r2.xy-.502)*.26+(r3.xy-.502)*.20*near; dt*=mix(.42,1.,smoothstep(.1,.9,op));
@@ -108,10 +108,10 @@ export class Water {
   }
   resize(w, h) { this.rt.setSize(Math.max(8, w | 0), Math.max(8, h | 0)); }
   reflect(renderer, scene, cam) {
-    const v = this.cam, p = cam.position; v.position.set(p.x, -p.y, p.z);
-    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(p), u = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); v.up.set(u.x, -u.y, u.z); v.lookAt(f.x, -f.y, f.z);
+    const v = this.cam, p = cam.position, m = U.uSimC.value.z; v.position.set(p.x, 2 * m - p.y, p.z);
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(p), u = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); v.up.set(u.x, -u.y, u.z); v.lookAt(f.x, 2 * m - f.y, f.z);
     v.far = cam.far; v.updateMatrixWorld(); v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
     this.tm.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
-    this.mesh.visible = false; U.uMirror.value = 1; renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, v); renderer.setRenderTarget(null); U.uMirror.value = 0; this.mesh.visible = true;
+    this.mesh.visible = false; U.uMirror.value = 1 + m; renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(scene, v); renderer.setRenderTarget(null); U.uMirror.value = 0; this.mesh.visible = true;
   }
 }

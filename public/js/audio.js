@@ -47,6 +47,9 @@ export class Sound {
     if (k === 'style') { this.tone('sine', mtof(81 + v * 2), t, .003, .16, .16, M); this.tone('sine', mtof(88 + v * 2), t + .05, .003, .12, .2, R); }
     if (k === 'tick') this.tone('square', 990, t, .002, .07, .05, M);
     if (k === 'horn') for (const n of [57, 61, 64]) { this.tone('sawtooth', mtof(n), t, .02, .13, .55, this.ef2 || (this.ef2 = (() => { const b = this.cx.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = 1500; b.connect(M); b.connect(R); return b; })())); }
+    if (k === 'sirena') for (const [i, n] of [62, 66, 69, 74].entries()) { this.tone('sawtooth', mtof(n - 12), t + i * 1.25, .12, .10, 1.3, R); this.tone('triangle', mtof(n), t + i * 1.25, .12, .16, 1.2, M); }
+    if (k === 'miao') { const o = this.tone('sawtooth', 520, t, .05, .16, .55, this.mf), q = this.tone('triangle', 520, t, .05, .22, .55, M); for (const x of [o, q]) { x.frequency.linearRampToValueAtTime(860, t + .16); x.frequency.linearRampToValueAtTime(430, t + .55); } }
+    if (k === 'delfino') for (let i = 0; i < 4; i++) { const o = this.tone('sine', 2300, t + i * .11, .005, .07, .09, R); o.frequency.linearRampToValueAtTime(4600 + i * 300, t + i * .11 + .08); }
     if (k === 'bell') for (let i = 0; i < (v | 0 || 1); i++) for (const [m, a, d] of [[.5, .30, 3.6], [1, .34, 3], [1.19, .2, 2.4], [1.5, .15, 1.9], [2, .2, 1.6], [2.74, .1, 1], [3.76, .05, .7]]) { this.tone('sine', 220 * m, t + i * 1.5, .004, a * .32, d, M); this.tone('sine', 220 * m, t + i * 1.5, .004, a * .32, d, R); }
   }
 }

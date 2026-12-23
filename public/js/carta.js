@@ -54,13 +54,16 @@ export function createCarta({ map, mapImg, P, G, $, onChange, onClose }) {
     const r = Math.max(9, h * .2); if (draw) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = C.carta; g.fill(); g.lineWidth = 1.6; g.strokeStyle = C.ink; g.stroke(); g.save(); g.translate(x - r * .72, y - r * .72); g.scale(r * .06, r * .06); g.fillStyle = '#8f3d26'; g.fill(glifi[l.tipo] || glifi.palazzo, 'evenodd'); g.restore(); } return [x - r, y - r, r * 2, r * 2];
   };
 
+  // gli altri giocatori in gara, con il colore del loro barchino
+  const altri = (g, f, k) => { for (const r of G.rivali || []) { const [x, y, a] = f(r); g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath(); g.lineWidth = 3; g.strokeStyle = C.ink; g.fillStyle = r.colore; g.stroke(); g.fill(); g.restore(); } };
+
   // ---- mappa piccola, orientata come la barca ----
   const piccola = (cv, g, larga, traffic) => {
     const S = cv.width, h = S / 2, s = S / larga, cy = h * 1.25, a = P.a + Math.PI, r = larga * .82; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = C.mare; g.fillRect(0, 0, S, S); g.translate(h, cy); g.scale(s, s); g.rotate(a); g.translate(-P.x, -P.z);
     base(g, P.x - r, P.z - r, P.x + r, P.z + r, s); route(g, s); g.fillStyle = '#ff7f66'; for (const o of traffic.list) if (!o.dead) { g.beginPath(); g.arc(o.x, o.z, (o.kind === 'vaporetto' ? 5.5 : 3.4) / s, 0, 7); g.fill(); }
     g.setTransform(1, 0, 0, 1, 0, 0); const ca = Math.cos(a), sa = Math.sin(a), to = (x, z) => { const dx = x - P.x, dz = z - P.z; return [h + (dx * ca - dz * sa) * s, cy + (dx * sa + dz * ca) * s]; }, orlo = (x, z) => { let [X, Y] = to(x, z); X -= h; Y -= h; const l = Math.hypot(X, Y), m = h - 15, k = l > m ? m / l : 1; return [h + X * k, h + Y * k]; };
     if (vec) { const put = []; for (const l of vec.luoghi) { if (l.imp > (larga > 700 ? 1 : larga > 380 ? 2 : 4)) break; const [x, y] = to(l.x, l.z); if (Math.hypot(x - h, y - h) > h + 10) continue; const q = icona(g, l, x, y, l.s ? 62 : 52, false); if (put.some(p => q[0] < p[0] + p[2] && q[0] + q[2] > p[0] && q[1] < p[1] + p[3] && q[1] + q[3] > p[1])) continue; put.push(q); icona(g, l, x, y, l.s ? 62 : 52, true); } }
-    if (G.stop) punto(g, ...orlo(G.stop.x, G.stop.z), 9, LIME); G.wps.slice().reverse().forEach((w, i) => punto(g, ...orlo(w.x, w.z), 12, ROSA, G.wps.length - i)); barca(g, h, cy, 0, 1.05);
+    if (G.stop) punto(g, ...orlo(G.stop.x, G.stop.z), 9, LIME); G.wps.slice().reverse().forEach((w, i) => punto(g, ...orlo(w.x, w.z), 12, ROSA, G.wps.length - i)); altri(g, r => [...orlo(r.x, r.z), Math.PI - r.a + a], .95); barca(g, h, cy, 0, 1.05);
   };
 
   // ---- mappa grande, nord in alto ----
@@ -90,7 +93,7 @@ export function createCarta({ map, mapImg, P, G, $, onChange, onClose }) {
       if (s > 1.1) for (const p of map.pontili) { const x = X(p.x), y = Y(p.z); if (out(x, y)) continue; g.fillStyle = '#f2c230'; g.strokeStyle = C.ink; g.lineWidth = 1.2; g.beginPath(); g.rect(x - 4, y - 4, 8, 8); g.fill(); g.stroke(); if (s > 1.7) text(p.name, x, y - 13, 13, { col: '#fff3c4', halo: '#0d3238' }); }
     }
     for (const [w, c, t, r] of segni.reverse()) { const x = X(w.x), y = Y(w.z); punto(g, x, y, r, c, t); if (t) hit.push({ q: [x - 16, y - 16, 32, 32], w }); }
-    barca(g, X(P.x), Y(P.z), Math.PI - P.a, 1.15); if (V.mira) { const x = V.w / 2, y = V.h / 2; for (const [c, w] of [[C.ink, 5], ['#fff', 2]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - 14, y); g.lineTo(x + 14, y); g.moveTo(x, y - 14); g.lineTo(x, y + 14); g.stroke(); } }
+    altri(g, r => [X(r.x), Y(r.z), Math.PI - r.a], 1.05); barca(g, X(P.x), Y(P.z), Math.PI - P.a, 1.15); if (V.mira) { const x = V.w / 2, y = V.h / 2; for (const [c, w] of [[C.ink, 5], ['#fff', 2]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - 14, y); g.lineTo(x + 14, y); g.moveTo(x, y - 14); g.lineTo(x, y + 14); g.stroke(); } }
     const m = [50, 100, 200, 500, 1000].find(m => m * s > 60) || 1000; $('cScala').style.width = m * s + 'px'; $('cScala').textContent = m < 1000 ? m + ' m' : '1 km';
   };
   // il punto toccato: in acqua resta dov'è; sulla terra passa al punto d'acqua più vicino che si raggiunge dalla rete dei canali

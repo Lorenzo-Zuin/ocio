@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "serve": "wrangler dev --port 8788",
+    "test": "node test/server.mjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Laguna di notte</title>
-<meta name="description" content="Un gioco 3D nei canali veri di Venezia, di notte e in barchino: consegne a tempo, giro libero, mappa con waypoint e monumenti.">
+<meta name="description" content="Un gioco 3D nei canali veri di Venezia, di notte e in barchino: consegne a tempo, gare online fino a 4 giocatori, giro libero.">
 <meta name="theme-color" content="#061315">
 <link rel="canonical" href="https://ocio.lorenzozuin.com/">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="it_IT">
 <meta property="og:title" content="Laguna di notte">
-<meta property="og:description" content="Un gioco 3D nei canali veri di Venezia, di notte e in barchino: consegne a tempo, giro libero, mappa con waypoint e monumenti.">
+<meta property="og:description" content="Un gioco 3D nei canali veri di Venezia, di notte e in barchino: consegne a tempo, gare online fino a 4 giocatori, giro libero.">
 <meta property="og:url" content="https://ocio.lorenzozuin.com/">
 <meta property="og:image" content="https://ocio.lorenzozuin.com/anteprima.jpg">
 <meta property="og:image:width" content="1200">
@@ -68,14 +68,30 @@ h1{margin:0 0 0 5px;align-self:flex-start;padding:14px 26px 18px;font-weight:400
 .panel{position:fixed;inset:0;display:grid;place-items:center;background:#04101299;padding:20px}.panel>div{padding:22px 34px 28px;text-align:center;width:min(430px,92vw)}.panel h2{margin:0;font-weight:400;font-size:42px;line-height:1.05}
 .panel dl{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;margin:12px 0 20px;font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif}.panel dl div:first-child{grid-column:1/-1}.panel dt{font-size:16px;color:#4d585a}.panel dd{margin:0;font-size:32px;font-weight:700;line-height:1}.panel div:first-child>dd{font-size:66px}
 .panel .row{justify-content:center;margin-top:18px}.panel button:not(.go){background:var(--nero);color:var(--muro)}
+/* gare online */
+.panel>div{max-height:calc(100dvh - 40px);overflow:auto}.panel p{margin:10px 0 0;font:500 17px/1.35 "Barlow Condensed","Arial Narrow",Arial,sans-serif}
+#stanza .niz,#classifica .niz{text-align:left;width:min(470px,92vw);padding:20px 26px 24px}#stanza label,#stanza legend,#stanza li,#classifica li{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif}
+#stanza label.campo{display:block;font-size:16px;color:#4d585a;margin-top:14px}#stanza input[type=text]{display:block;width:100%;height:48px;margin-top:4px;padding:0 12px;border:2px solid var(--nero);border-radius:0;background:#fff;color:var(--nero);font:600 21px/1 "Barlow Condensed","Arial Narrow",Arial,sans-serif;user-select:text;-webkit-user-select:text}#stanza input:focus-visible,.panel button:focus-visible{outline:3px solid #2f7d4a;outline-offset:2px}
+#sCrea{width:100%;margin-top:16px}#sForm{display:flex;gap:10px;align-items:flex-end;margin-top:4px}#sForm label{flex:1}#sCod{text-transform:uppercase}#sCod::placeholder{text-transform:none;color:#6b7678;font-weight:500}
+#sLista,#rLista{list-style:none;margin:12px 0 0;padding:0}#sLista li,#rLista li{display:flex;align-items:center;gap:10px;min-height:38px;border-bottom:1px solid #12181a26;font-size:20px;font-weight:600}#sLista span,#rLista span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sLista small,#rLista small{font-size:16px;font-weight:500;color:#4d585a}#sLista .libero,#sLista .assente{color:#5d6769;font-weight:500}.bollo{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--nero)}.libero .bollo{border-style:dashed}
+#sOpz fieldset{display:flex;align-items:center;gap:0;border:0;margin:12px 0 0;padding:0}#sOpz legend{float:left;width:122px;padding:0;font-size:17px;color:#4d585a}#sOpz label{flex:1;position:relative;display:grid;place-items:center;min-height:44px;border:2px solid var(--nero);margin-left:-2px;font-size:18px;font-weight:600;text-align:center;line-height:1;cursor:pointer}#sOpz input{position:absolute;inset:0;margin:0;opacity:0;cursor:inherit}#sOpz label:has(:checked){background:var(--nero);color:var(--muro)}#sOpz label:has(:disabled){cursor:default}#sOpz label:has(:disabled):not(:has(:checked)){color:#5d6769}#sOpz label:has(:focus-visible){outline:3px solid #2f7d4a;outline-offset:2px;z-index:1}
+#sSpiega{min-height:2.7em;color:#4d585a}#sMsg:empty,#rMsg:empty{display:none}#sMsg.male{color:#a3271b;font-weight:600}#stanza .row,#classifica .row{justify-content:flex-start;margin-top:16px}button:disabled{opacity:.45;cursor:default}
+#rLista b{width:30px;font-size:22px}#rLista .io{background:#d3ff2e8c;margin:0 -10px;padding:0 10px}#rLista em{font-style:normal;font-variant-numeric:tabular-nums}#rLista small{min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+#griglia{display:none;position:absolute;right:22px;top:18px;width:230px;margin:0;padding:0;list-style:none}.gara #griglia{display:block}.gara #points{display:none}#griglia li{display:flex;align-items:center;gap:8px;padding:3px 9px;font-size:20px;font-weight:600;background:#0b1a1ceb;margin-bottom:3px;text-shadow:none}#griglia li.io{background:var(--muro);color:var(--nero)}#griglia li.assente{opacity:.55}#griglia b{width:24px}#griglia span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#griglia em{font-style:normal;font-variant-numeric:tabular-nums}#griglia .bollo{width:15px;height:15px}
+#conto{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-size:clamp(110px,20vw,210px);font-weight:700;line-height:1;white-space:nowrap}#conto.via{color:var(--lime)}#conto.testo{font-size:clamp(26px,4vw,40px)}
+#nomi{position:fixed;inset:0;pointer-events:none;overflow:hidden}.nome{position:absolute;left:0;top:0;padding:1px 9px 2px;background:#0b1a1ccc;border-bottom:3px solid;font-size:17px;font-weight:600;line-height:1.25;white-space:nowrap}
+#segreto{position:fixed;left:50%;top:32%;transform:translateX(-50%);padding:9px 26px 12px;font-size:clamp(23px,3.4vw,34px);line-height:1.1;text-align:center;width:max-content;max-width:88vw;pointer-events:none;opacity:0}#segreto.show{animation:area 4.2s both}
+.cuore{position:fixed;bottom:-40px;width:26px;height:26px;pointer-events:none;background:var(--rosa);clip-path:path("M13 24C5 17 0 13 0 7.500A6.500 6.500 0 0 1 13 5A6.500 6.500 0 0 1 26 7.500C26 13 21 17 13 24z");animation:cuore 3.4s ease-in both}@keyframes cuore{0%{opacity:0;translate:0 0}15%{opacity:1}100%{opacity:0;translate:20px -84vh}}
 #touch{display:none}
 @media (pointer:coarse){#touch{display:block}.keys{display:none}#mbox{bottom:auto;top:180px;width:112px}#mIn,#mOut{width:44px;height:44px;margin:0}#mIn{left:0;bottom:auto;top:calc(100% + 8px)}#mOut{left:52px;bottom:auto;top:calc(100% + 8px)}#wp{bottom:auto;top:calc(100% + 60px);font-size:15px;max-width:46vw}#speed{bottom:210px;width:110px}#spd{font-size:46px}#area{bottom:39%}
 #stick,#touch button{position:fixed;pointer-events:auto;touch-action:none}#stick{left:18px;bottom:26px;width:168px;height:92px;border:2px solid #eef0ea88;border-radius:46px;background:#0416184d}#stick i{position:absolute;left:50%;top:50%;width:66px;height:66px;margin:-33px;border-radius:50%;background:#eef0eacc}
 #touch button{min-height:0;padding:0;width:74px;height:74px;border-radius:50%;font-size:17px;background:#eef0eab8}#touch button.on{background:var(--lime)}#tGas{right:18px;bottom:26px;width:92px!important;height:92px!important}#tDrift{right:122px;bottom:22px}#tTurbo{right:22px;bottom:128px}#tBrake{right:112px;bottom:106px;width:60px!important;height:60px!important;font-size:15px!important}}
 @media (max-width:760px){.keys{grid-template-columns:repeat(2,max-content);gap:3px 20px}#job{padding:6px 10px 8px;width:min(210px,46vw)}#jn{font-size:20px}#jx{display:none}#jp{font-size:16px}#points{width:100px;right:14px}#score{font-size:28px}#clock{left:auto;right:14px;top:6px;transform:none;text-align:right}#time{font-size:50px}#points{top:58px!important}#title{background:linear-gradient(0deg,#041012e6 0,#04101299 45%,#04101200 72%)}#area{font-size:21px}#toasts div{font-size:21px}#toasts .big{font-size:25px}}
-@media (max-width:620px){#cBox{top:auto;bottom:0;left:0;width:100vw;max-height:38dvh;border-width:2px 0 0;outline:0;padding:8px 16px 14px}#cZoom{bottom:auto;top:84px}#cScala{bottom:auto;top:26px}#cFonte{bottom:auto;top:46px;right:auto;left:20px}#cClose{min-height:44px}}
+@media (max-width:760px){#griglia{top:64px;right:14px;width:150px}#griglia li{font-size:16px;gap:6px;padding:2px 7px}#griglia b{width:18px}#conto{top:40%}}
+@media (max-height:520px) and (min-width:621px){#stanza .niz{position:relative;width:min(780px,94vw);min-height:300px;max-height:calc(100dvh - 14px);padding:8px 22px 10px}#stanza h2{font-size:32px;line-height:1.1}#sLobby:not([hidden]),#sIn:not([hidden]){display:grid;grid-template-columns:2fr 3fr;gap:0 26px}#sLista{grid-row:1/4;margin-top:4px}#sIn>p{grid-column:1/3;margin-top:4px}#sIn>#sCrea{grid-column:1;grid-row:3}#sForm{grid-column:2;grid-row:2;margin:0}#stanza label.campo{margin-top:8px}#sOpz fieldset{margin-top:5px}#sOpz fieldset:first-child{margin-top:0}#sSpiega{min-height:0;margin-top:6px;font-size:15px;line-height:1.25}#sLobby .row{margin-top:8px}#sMsg{margin:6px 0 0 41.5%}#stanza>div>.row{position:absolute;left:22px;bottom:12px;margin:0}}
+@media (max-width:620px){#stanza .niz,#classifica .niz{padding:14px 18px 18px}#sOpz legend{width:88px}#sForm{flex-wrap:wrap}#sForm label{flex-basis:100%}#sForm button{width:100%}#cBox{top:auto;bottom:0;left:0;width:100vw;max-height:38dvh;border-width:2px 0 0;outline:0;padding:8px 16px 14px}#cZoom{bottom:auto;top:84px}#cScala{bottom:auto;top:26px}#cFonte{bottom:auto;top:46px;right:auto;left:20px}#cClose{min-height:44px}}
 @media (max-height:520px){.keys{display:none}h1{font-size:40px}#title{gap:12px}}
-@media (pointer:coarse) and (max-height:520px){#mbox{top:150px;width:92px}#mIn,#mOut{left:calc(100% + 8px);top:0}#mOut{top:48px}#wp{left:calc(100% + 62px);top:0}#speed{bottom:auto;top:12px;right:130px}#area{bottom:5%}#cBox{width:min(250px,40vw);max-height:calc(100dvh - 42px)}}
+@media (pointer:coarse) and (max-height:520px){#mbox{top:150px;width:92px}#mIn,#mOut{left:calc(100% + 8px);top:0}#mOut{top:48px}#wp{left:calc(100% + 62px);top:0}#speed{bottom:auto;top:12px;right:130px}.gara #speed{right:176px}#area{bottom:5%}#cBox{width:min(250px,40vw);max-height:calc(100dvh - 42px)}}
 @media (prefers-reduced-motion:reduce){.pop,#toasts div{animation-duration:.01s;animation-name:none}}
 </style>
 </head>
@@ -86,16 +102,18 @@ h1{margin:0 0 0 5px;align-self:flex-start;padding:14px 26px 18px;font-weight:400
   <p>Consegne in barchino, a tutta velocità, nei canali veri di Venezia.</p>
   <div id="load" role="status">Preparo la laguna…</div>
   <div id="go" hidden>
-    <div class="row"><button class="go" id="bPlay">Consegne a tempo</button><button id="bFree">Giro libero</button><button id="bMusic" aria-pressed="true">Musica attiva</button></div>
+    <div class="row"><button class="go" id="bPlay">Consegne a tempo</button><button id="bGara">Gara online</button><button id="bFree">Giro libero</button><button id="bMusic" aria-pressed="true">Musica attiva</button></div>
     <div id="best"></div>
   </div>
   <ul class="keys"><li><b>W S</b> o frecce: gas, freno</li><li><b>A D</b> o frecce: timone</li><li><b>Spazio</b>: derapata</li><li><b>Maiusc</b>: turbo</li><li><b>M</b>: mappa e waypoint</li><li><b>+ −</b> o rotella: zoom della mappa</li><li><b>R</b>: torna al centro del canale</li><li><b>H</b>: tromba</li><li><b>N</b>: musica</li></ul>
   <small id="fonte">Pianta della città: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, licenza ODbL. Facciate e barche sono ricostruzioni.</small>
 </main>
+<div id="nomi" aria-hidden="true"></div>
 <div id="hud" hidden>
   <div id="job" class="niz"><small><span id="jt"></span><b id="jd"></b></small><div id="jn"></div><div id="jp"></div><div id="jx"></div><div class="bar" id="jiw" title="Stato del carico"><i id="ji"></i></div></div>
   <div id="clock"><div id="time">0</div></div>
   <div id="points"><div id="score">0</div><div id="mult">×1</div><div class="bar"><i id="heat"></i></div></div>
+  <ol id="griglia"></ol><div id="conto" role="status"></div>
   <div id="mbox"><div id="wp" hidden></div><button id="bMappa" tabindex="-1" aria-label="Apri la mappa grande"><canvas id="map" width="340" height="340"></canvas></button><button id="mIn" tabindex="-1" aria-label="Ingrandisci la mappa">+</button><button id="mOut" tabindex="-1" aria-label="Riduci la mappa">−</button></div>
   <div id="speed"><span id="spd">0</span><span>nodi</span><div class="bar"><i id="tank"></i></div><small>Turbo</small></div>
   <div id="area" class="niz"></div><div id="toasts" role="status"></div><div id="slow" hidden>Rallentare per attraccare</div>
@@ -109,8 +127,17 @@ h1{margin:0 0 0 5px;align-self:flex-start;padding:14px 26px 18px;font-weight:400
   <div id="cZoom"><button id="cIn" aria-label="Ingrandisci">+</button><button id="cOut" aria-label="Riduci">−</button><button id="cMe" aria-label="Centra sulla barca"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l7 18-7-4.5L5 21z" fill="currentColor"/></svg></button></div>
   <div id="cScala"></div><small id="cFonte">© OpenStreetMap contributors</small>
 </section>
-<section id="pause" class="panel" hidden><div class="niz"><h2>Pausa</h2><div class="row"><button class="go" id="bResume">Riprendi</button><button id="bMap">Mappa</button><button id="bQuit">Esci</button></div></div></section>
+<section id="pause" class="panel" hidden><div class="niz"><h2 id="pHead">Pausa</h2><p id="pMsg" hidden>La gara continua anche mentre questo menu è aperto.</p><div class="row"><button class="go" id="bResume">Riprendi</button><button id="bMap">Mappa</button><button id="bQuit">Esci</button></div></div></section>
 <section id="over" class="panel" hidden><div class="niz"><h2 id="oHead"></h2><dl><div><dt>Punti</dt><dd id="oScore"></dd></div><div><dt>Consegne</dt><dd id="oDone"></dd></div><div><dt>Record</dt><dd id="oBest"></dd></div></dl><div class="row"><button class="go" id="bAgain">Altra partita</button><button id="bHome">Menu</button></div></div></section>
+<section id="stanza" class="panel" role="dialog" aria-modal="true" aria-labelledby="sHead" hidden><div class="niz"><h2 id="sHead">Gara online</h2>
+  <div id="sIn"><p>Da 2 a 4 giocatori, stesso percorso per tutti.</p><label class="campo">Nome in gara<input type="text" id="sNome" maxlength="14" autocomplete="nickname" spellcheck="false"></label><button class="go" id="sCrea">Crea una stanza</button>
+    <form id="sForm"><label class="campo">Oppure codice di una stanza<input type="text" id="sCod" maxlength="80" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Per esempio RIALTO-123"></label><button id="sEntra">Entra</button></form></div>
+  <div id="sLobby" hidden><ul id="sLista"></ul>
+    <form id="sOpz"><fieldset><legend>Vince</legend><label>Chi arriva primo<input type="radio" name="vince" value="arrivo"></label><label>Chi fa più punti<input type="radio" name="vince" value="punti"></label></fieldset><fieldset><legend>Consegne</legend><label>1<input type="radio" name="consegne" value="1"></label><label>3<input type="radio" name="consegne" value="3"></label><label>5<input type="radio" name="consegne" value="5"></label></fieldset><fieldset><legend>Urti tra giocatori</legend><label>Sì<input type="radio" name="urti" value="true"></label><label>No<input type="radio" name="urti" value="false"></label></fieldset></form>
+    <p id="sSpiega"></p><div class="row"><button class="go" id="sVia">Via alla gara</button><button id="sLink">Copia il link</button></div></div>
+  <p id="sMsg" role="status"></p><div class="row"><button id="sEsci">Menu</button></div></div></section>
+<section id="classifica" class="panel" role="dialog" aria-modal="true" aria-labelledby="rHead" hidden><div class="niz"><h2 id="rHead"></h2><ol id="rLista"></ol><p id="rMsg" role="status"></p><div class="row"><button class="go" id="rAncora">Altra gara</button><button id="rEsci">Menu</button></div></div></section>
+<div id="segreto" class="niz" role="status" hidden></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

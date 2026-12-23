@@ -11,7 +11,8 @@ Gioco 3D nel browser: si guida un barchino a motore, di notte, nei canali veri d
 ## Come si gioca
 
 - **Consegne a tempo**: si caricano i pacchi e si recapitano prima che scada il tempo.
-- **Giro libero**: si esplora la città senza cronometro.
+- **Gara online**: da 2 a 4 giocatori sullo stesso percorso.
+- **Giro libero**: si esplora la città senza cronometro. Qualche angolo nasconde una sorpresa.
 
 | Tasto | Azione |
 |---|---|
@@ -26,23 +27,40 @@ Gioco 3D nel browser: si guida un barchino a motore, di notte, nei canali veri d
 | N | musica |
 | P, Esc | pausa |
 
+### Gara online
+
+Un giocatore crea la stanza e manda il link agli altri. Chi l'ha creata sceglie:
+
+- **Vince**: chi arriva primo, oppure chi fa più punti. A punti, ogni consegna vale fino a 1000 punti più un premio per chi arriva prima; la merce rovinata vale meno e ogni incidente toglie da 20 a 120 punti.
+- **Consegne**: 1, 3 o 5.
+- **Urti tra giocatori**: sì, le barche si scontrano; no, si attraversano.
+
+Partenza, tappe, carichi e traffico sono identici per tutti. Il server lo controlla prima del via. Dopo il primo arrivo, gli altri hanno 60 secondi per finire, 90 nelle gare a punti.
+
+Una stanza vuota viene cancellata dopo tre minuti, insieme ai nomi dei giocatori.
+
 Su telefono e tablet i comandi sono sullo schermo. È necessario un browser con WebGL 2.
 
 ## Comandi
 
-Il sito è fatto di file statici, senza compilazione. Dopo `npm install`:
+La pagina è fatta di file statici, senza compilazione. Un Worker di Cloudflare gestisce le stanze delle gare. Dopo `npm install`:
 
 | Comando | Cosa fa |
 |---|---|
 | `npm run serve` | Avvia il sito in locale su http://localhost:8788 |
+| `npm test` | Prova il server delle gare; il sito in locale deve essere avviato |
 | `npm run deploy` | Rilascia il sito su Cloudflare |
 
 ## Contenuto
 
 - `public/index.html`: pagina e interfaccia
 - `public/js/`: gioco, acqua, città, barche, mappa e suoni
+- `public/js/percorso.js`: percorso di gara, calcolato da un numero comune a tutti
+- `public/js/regole.js`: punti, malus e classifica, usati dal gioco e dal server
 - `public/data/`: pianta della città, rete dei canali e modelli 3D
 - `public/font/`: caratteri
+- `server/`: stanze delle gare, una Durable Object per stanza
+- `test/`: prova del server
 - `wrangler.jsonc`: configurazione di Cloudflare Workers
 
 Il sito non carica niente da server esterni.

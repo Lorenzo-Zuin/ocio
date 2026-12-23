@@ -2,7 +2,7 @@
 import * as THREE from './three.js';
 
 export const U = {
-  uT: { value: 0 }, tLight: { value: null }, tSdf: { value: null }, tSim: { value: null }, uSimC: { value: new THREE.Vector2() },
+  uT: { value: 0 }, tLight: { value: null }, tSdf: { value: null }, tSim: { value: null }, uSimC: { value: new THREE.Vector3() },
   uBoat: { value: new THREE.Vector4() }, uLed: { value: new THREE.Color(0, 0, 0) }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHead: { value: 0 },
   uMirror: { value: 0 }, uFog: { value: new THREE.Color(.052, .072, .094) }, uMoon: { value: new THREE.Vector3(-.52, .42, -.74).normalize() }, uFogK: { value: .0025 },
 };
@@ -13,13 +13,13 @@ export const U = {
 }
 
 export const WAVE = /* glsl */`
-uniform sampler2D tSim, tSdf; uniform vec2 uSimC;
+uniform sampler2D tSim, tSdf; uniform vec3 uSimC;   // centro della griglia e livello dell'acqua
 float openness(vec2 p){ return texture2D(tSdf, p/vec2(5632.,3520.)+.5).r; }
 float ambWave(vec2 p){
   float a=.02+.17*smoothstep(.2,1.,openness(p));
-  return a*(sin(dot(p,vec2(.31,.16))+uT*1.85)+.7*sin(dot(p,vec2(-.22,.44))+uT*2.2)+.45*sin(dot(p,vec2(.62,-.51))+uT*2.8)+.3*sin(dot(p,vec2(-1.1,-.6))+uT*3.5));
+  return uSimC.z+a*(sin(dot(p,vec2(.31,.16))+uT*1.85)+.7*sin(dot(p,vec2(-.22,.44))+uT*2.2)+.45*sin(dot(p,vec2(.62,-.51))+uT*2.8)+.3*sin(dot(p,vec2(-1.1,-.6))+uT*3.5));
 }
-vec2 simAt(vec2 p){ vec2 d=abs(p-uSimC); float k=1.-smoothstep(52.,61.,max(d.x,d.y)); return k>0.?texture2D(tSim,p/128.).rg*k:vec2(0.); }
+vec2 simAt(vec2 p){ vec2 d=abs(p-uSimC.xy); float k=1.-smoothstep(52.,61.,max(d.x,d.y)); return k>0.?texture2D(tSim,p/128.).rg*k:vec2(0.); }
 `;
 
 export const NOISE = /* glsl */`
@@ -68,7 +68,7 @@ export function leafMaterial(tex) {
         vN=normalize(n); vU=aU; vW=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }`,
     fragmentShader: HEAD + LIT + /* glsl */`
       uniform sampler2D uLeaf; varying vec3 vU,vN,vW;
-      void main(){ if(uMirror>.5&&vW.y<0.) discard; vec3 n=normalize(vN),c;
+      void main(){ if(uMirror>.5&&vW.y<uMirror-1.) discard; vec3 n=normalize(vN),c;
         if(vU.z<0.) c=vec3(.060,.046,.034)*(.7+.5*fract(sin(floor(vU.x*9.)*12.9+floor(vU.y*3.)*4.1)*43.7))*lightOn(n,vW);
         else { vec4 t=texture2D(uLeaf,vU.xy); if(t.a<.40) discard; float b=t.r/t.a; vec3 a=mix(vec3(.020,.036,.012),vec3(.098,.132,.042),b*b)*vU.z;
           c=a*(lightOn(n,vW)*1.1+lampAt(vW.xz)*exp(-max(vW.y-3.6,0.)*.42)*.55); }
@@ -100,7 +100,7 @@ export function litMaterial({ gloss = .25, floats = false, side = THREE.FrontSid
     fragmentShader: HEAD + LIT + /* glsl */`
       uniform float uGloss; uniform vec2 uUp; varying vec3 vC,vN,vW; varying float vE;
       void main(){
-        if(uMirror>.5&&vW.y<0.) discard;
+        if(uMirror>.5&&vW.y<uMirror-1.) discard;
         vec3 n=normalize(vN), v=normalize(cameraPosition-vW);
         vec3 c=vC*lightOn(n,vW); if(uUp.x>0.) c+=vC*vec3(1.,.79,.55)*uUp.x*(exp(-max(vW.y-.9,0.)/uUp.y)+.16)*(.62-.38*n.y);
         float fr=pow(1.-max(dot(n,v),0.),4.);
@@ -142,7 +142,7 @@ export function cityMaterial() {
         if(shut){ vec2 q=vec2(abs(p.x)-hw*1.62,p.y); float s=in_(rect(q,hw*.48,y0,y1+.1)); vec3 sc=h1(r*7.+floor(vB.x*9.))>.5?vec3(.05,.13,.09):vec3(.16,.09,.05); float sl=smoothstep(.2,.5,abs(fract(p.y*9.)-.5)); sc*=.72+.4*mix(sl,.5,smoothstep(.02,.07,px)); a=mix(a,sc,s); hg+=s*(.04+.012*sl); }
       }
       void main(){
-        if(uMirror>.5&&vW.y<0.) discard;
+        if(uMirror>.5&&vW.y<uMirror-1.) discard;
         vec3 n=normalize(vN), v=normalize(cameraPosition-vW), a=vC, em=vec3(0.); float gl=0.; { vec3 T=vec3(-n.z,0.,n.x); vt=vec2(dot(v,T),v.y)/max(dot(v,n),.22); }
         float u=vA.x,y=vA.y,W=vA.z,H=vA.w,s=vB.x; int ty=int(vB.y+.5);
         vec2 fw=fwidth(vA.xy); px=clamp(max(fw.x,fw.y)*.7,.002,.6); float far_=smoothstep(.12,.5,px);

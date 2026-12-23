@@ -4,6 +4,7 @@ import { Geo, hull, hullShape, person } from './geo.js';
 import { litMaterial, U } from './shaders.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from './util.js';
 import { WX, WZ, tryModel } from './data.js';
+import { SPEC, passa, posa } from './percorso.js';
 
 // Modelli fatti in Blender; dove un file manca resta il modello generato dal codice.
 export async function loadBoats() { const n = ['barchino', 'fuoribordo', 'barchino_led', 'pilota', 'carico', 'gondola', 'gondoliere', 'taxi', 'topo', 'vaporetto'], m = await Promise.all(n.map(tryModel)); return Object.fromEntries(n.map((k, i) => [k, m[i]])); }
@@ -75,20 +76,26 @@ export function mooredGeo() {
   return [mk('#2456a0', '#e4e0d4', 5.2, 1.7), mk(null, '#3d6b5a', 5, 1.6), mk('#5a6a52', '#a8512f', 5.6, 1.8)];
 }
 
-const SHAPES = { barchino: [[2.0, .55], [1.0, .85], [-.4, .98], [-1.8, .95]], gondola: [[4.3, .35], [2.6, .6], [.6, .75], [-1.6, .72], [-3.8, .5]], taxi: [[3.4, .7], [1.6, 1.1], [-.6, 1.2], [-2.8, 1.15]], topo: [[3.7, .8], [1.8, 1.3], [-.4, 1.4], [-3, 1.3]], vaporetto: [[9, 1.2], [6, 2], [3, 2.2], [0, 2.2], [-3, 2.2], [-6, 2.2], [-9, 1.7]] };
-const SPEC = { gondola: { v: 1.7, len: 10, beam: 1.4, depth: .10, mass: .7 }, taxi: { v: 6.6, len: 8.6, beam: 2.3, depth: .36, mass: 1.6 }, topo: { v: 4.2, len: 9.4, beam: 2.7, depth: .32, mass: 3 }, vaporetto: { v: 6.4, len: 21, beam: 4.2, depth: .62, mass: 12 } };
+const Q4 = [0, 0, 0, 0], SHAPES = { barchino: [[2.0, .55], [1.0, .85], [-.4, .98], [-1.8, .95]], gondola: [[4.3, .35], [2.6, .6], [.6, .75], [-1.6, .72], [-3.8, .5]], taxi: [[3.4, .7], [1.6, 1.1], [-.6, 1.2], [-2.8, 1.15]], topo: [[3.7, .8], [1.8, 1.3], [-.4, 1.4], [-3, 1.3]], vaporetto: [[9, 1.2], [6, 2], [3, 2.2], [0, 2.2], [-3, 2.2], [-6, 2.2], [-9, 1.7]] };
 
 function floatPose(o, waves, len, beam, dt, k = 5) {
   const s = Math.sin(o.a), c = Math.cos(o.a), l = len * .36, b = beam * .5, F = waves.height(o.x + s * l, o.z + c * l), B = waves.height(o.x - s * l, o.z - c * l), Lh = waves.height(o.x + c * b, o.z - s * b), Rh = waves.height(o.x - c * b, o.z + s * b);
   o.y = damp(o.y, (F + B + Lh + Rh) / 4, k, dt); o.pitch = damp(o.pitch, -Math.atan2(F - B, l * 2), k, dt); o.roll = damp(o.roll, clamp(Math.atan2(Lh - Rh, b * 2), -.4, .4) * .9, k, dt);
 }
 
+// Barchino completo, comune al giocatore e agli avversari: `o` riceve i pezzi mobili
+const LED = new THREE.Color(.16, 1, .86);
+function monta(o, B, mat) {
+  o.mesh = new THREE.Group(); o.mesh.rotation.order = 'YXZ'; const add = (g, x = 0, y = 0, z = 0, m = mat) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); o.mesh.add(q); return q; };
+  o.scafo = add(B.barchino || barchino()); if (B.barchino) { if (B.fuoribordo) o.motor = add(B.fuoribordo, 0, .62, -2.86); if (B.pilota) o.pilot = add(B.pilota); }
+  o.led = add(B.barchino_led || ledStrip(), 0, 0, 0, new THREE.MeshBasicMaterial({ color: 0xffffff })); o.cargo = add(B.carico || cargo()); o.cargo.visible = false; o.shape = SHAPES.barchino; o.ledColor = LED.clone();
+  // gondola truccata: stesso motore, altra carrozzeria
+  o.vesti = on => { if (on && !o.gondola) { o.gondola = new THREE.Group(); o.gondola.add(new THREE.Mesh(B.gondola || gondola(), mat)); if (B.gondola && B.gondoliere) o.gondola.add(new THREE.Mesh(B.gondoliere, mat)); o.gondola.scale.set(.95, .85, .62); o.gondola.position.y = .06; o.mesh.add(o.gondola); } if (o.gondola) o.gondola.visible = !!on; for (const k of ['scafo', 'led', 'pilot']) if (o[k]) o[k].visible = !on; if (o.motor) o.motor.position.y = on ? .34 : .62; o.truccata = !!on; };
+}
+
 export class Player {
   constructor(map, waves, B = {}) {
-    this.map = map; this.waves = waves; this.mat = litMaterial({ gloss: .3 }); this.mesh = new THREE.Group(); this.mesh.rotation.order = 'YXZ'; const add = (g, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(g, this.mat); m.position.set(x, y, z); this.mesh.add(m); return m; };
-    add(B.barchino || barchino()); if (B.barchino) { if (B.fuoribordo) this.motor = add(B.fuoribordo, 0, .62, -2.86); if (B.pilota) this.pilot = add(B.pilota); }
-    this.led = new THREE.Mesh(B.barchino_led || ledStrip(), new THREE.MeshBasicMaterial({ color: 0xffffff })); this.mesh.add(this.led); this.cargo = new THREE.Mesh(B.carico || cargo(), this.mat); this.cargo.visible = false; this.mesh.add(this.cargo);
-    this.shape = SHAPES.barchino; this.ledColor = new THREE.Color(.16, 1, .86); this.reset(0, 0, 0);
+    this.map = map; this.waves = waves; this.mat = litMaterial({ gloss: .3 }); monta(this, B, this.mat); this.reset(0, 0, 0);
   }
   reset(x, z, a) { Object.assign(this, { x, z, a, vx: 0, vz: 0, r: 0, y: 0, vy: 0, pitch: 0, roll: 0, steer: 0, tank: .5, turbo: false, drifting: false, air: 0, speed: 0, side: 0, hit: 0, landed: 0, rpm: 0, plane: 0, real: 9, px: x, pz: z }); }
   update(dt, inp) {
@@ -127,23 +134,48 @@ export class Player {
   }
 }
 
+// Barca di un altro giocatore: arrivano posizione e velocità, fra un messaggio e l'altro si prosegue in avanti e l'errore si riassorbe piano
+export class Rivale {
+  constructor(id, nome, colore, scene, B, mat) { Object.assign(this, { id, nome, colore, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, r: 0, steer: 0, pitch: 0, roll: 0, plane: 0, speed: 0, ex: 0, ez: 0, ea: 0, d: null, urto: 0 }); monta(this, B, mat); this.ledColor.set(colore); this.led.material.color.copy(this.ledColor).multiplyScalar(2.6); this.mesh.visible = false; scene.add(this.mesh); }
+  posto(x, z, a) { Object.assign(this, { x, z, a, ex: 0, ez: 0, ea: 0, y: 0, d: [-1e6, x, z, a, 0, 0, 0, 0, 0, 0] }); }
+  ricevi(d, t) { if (this.d && d[0] < this.d[0]) return; const { x, z, a } = this; this.d = d; this.avanti(t); const k = Math.hypot(x - this.x, z - this.z); if (k < 14) { this.ex = x - this.x; this.ez = z - this.z; this.ea = wrapAngle(a - this.a); } else this.ex = this.ez = this.ea = 0; }
+  avanti(t) { const [t0, x, z, a, vx, vz, r] = this.d, q = clamp(t - t0, 0, .5), b = r * q * .5, c = Math.cos(b), s = Math.sin(b), f = q > .49 && t - t0 > 1.2 ? 0 : 1; this.vx = (vx * c + vz * s) * f; this.vz = (vz * c - vx * s) * f; this.x = x + (vx * c + vz * s) * q; this.z = z + (vz * c - vx * s) * q; this.a = wrapAngle(a + r * q); this.r = r; }
+  update(dt, t, map, waves, vicino) {
+    if (!this.d) return; this.avanti(t); const k = Math.exp(-7 * dt); this.ex *= k; this.ez *= k; this.ea *= k; this.x += this.ex; this.z += this.ez; this.a = wrapAngle(this.a + this.ea); const d = map.sample(this.x, this.z) - .8; if (d < 0) { const g = map.grad(this.x, this.z); this.x -= g[0] * d; this.z -= g[1] * d; }
+    const b = this.d[8], v = this.speed = Math.hypot(this.vx, this.vz); this.turbo = !!(b & 1); this.cargo.visible = !!(b & 2); if (!!(b & 4) !== !!this.truccata) this.vesti(b & 4); this.steer = damp(this.steer, this.d[7], 7, dt); this.plane = damp(this.plane, smooth(5, 15, v), 2.5, dt); this.urto = Math.max(0, this.urto - dt);
+    waves.stamp(this.x, this.z, this.a, 5.6, 2, .32); const s = Math.sin(this.a), c = Math.cos(this.a); if (v > 3) waves.foam(this.x - s * 3.1, this.z - c * 3.1, 1.15, dt * v * .8); this.mesh.visible = vicino; if (!vicino) return;
+    floatPose(this, waves, 5.6, 2, dt, 6); if (this.motor) this.motor.rotation.y = this.steer * .42; this.led.material.color.copy(this.ledColor).multiplyScalar(this.turbo ? 4.4 : 2.6); this.mesh.position.set(this.x, this.y + this.plane * .16 - .06, this.z); this.mesh.rotation.set(this.pitch - .10 * this.plane, this.a, this.roll - this.r * smooth(2, 12, v) * .2); this.mesh.updateMatrixWorld(true);
+  }
+  togli() { this.mesh.removeFromParent(); this.led.material.dispose(); }
+}
+
 export class Traffic {
   constructor(map, waves, scene, R, M = {}) {
-    this.map = map; this.waves = waves; this.R = R; const mat = litMaterial({ gloss: .3 }), geo = { gondola: M.gondola || gondola(), taxi: M.taxi || taxi(), topo: M.topo || topo(), vaporetto: M.vaporetto || vaporetto() }; this.list = [];
-    for (const [k, n] of [['gondola', 7], ['taxi', 7], ['topo', 4], ['vaporetto', 4]]) for (let i = 0; i < n; i++) { const m = new THREE.Mesh(geo[k], mat); m.rotation.order = 'YXZ'; scene.add(m); let man = null; if (k === 'gondola' && M.gondola && M.gondoliere) { man = new THREE.Mesh(M.gondoliere, mat); m.add(man); } this.list.push({ kind: k, mesh: m, man, ph: i * 1.7, ...SPEC[k], shape: SHAPES[k], vmax: SPEC[k].v * R.range(.85, 1.12), x: 0, z: 0, y: 0, a: 0, pitch: 0, roll: 0, sp: 0, kx: 0, kz: 0, dead: true, near: false, say: 0, rock: 0 }); }
+    this.map = map; this.waves = waves; this.R = R; this.scene = scene; const mat = this.mat = litMaterial({ gloss: .3 }), geo = { gondola: M.gondola || gondola(), taxi: M.taxi || taxi(), topo: M.topo || topo(), vaporetto: M.vaporetto || vaporetto() }; this.list = this.solite = [];
+    this.nuova = (k, i) => { const m = new THREE.Mesh(geo[k], mat); m.rotation.order = 'YXZ'; m.visible = false; scene.add(m); let man = null; if (k === 'gondola' && M.gondola && M.gondoliere) { man = new THREE.Mesh(M.gondoliere, mat); m.add(man); } return { kind: k, mesh: m, man, ph: i * 1.7, ...SPEC[k], shape: SHAPES[k], vmax: SPEC[k].v, x: 0, z: 0, y: 0, a: 0, pitch: 0, roll: 0, sp: 0, kx: 0, kz: 0, dead: true, near: false, say: 0, rock: 0 }; };
+    for (const [k, n] of [['gondola', 7], ['taxi', 7], ['topo', 4], ['vaporetto', 4]]) for (let i = 0; i < n; i++) { const o = this.nuova(k, i); o.vmax *= R.range(.85, 1.12); this.list.push(o); }
+  }
+  // in gara il traffico è quello del percorso comune, uguale per tutti; senza argomenti torna quello solito
+  gara(barche) {
+    if (this.list !== this.solite) for (const o of this.list) o.mesh.removeFromParent(); for (const o of this.solite) { o.mesh.visible = false; o.dead = true; o.first = false; }
+    this.list = barche ? barche.map((bin, i) => Object.assign(this.nuova(bin.kind, i), { bin, sp: bin.v, dx: 0, dz: 0 })) : this.solite;
+  }
+  sulBinario(o, dt, t) {
+    const q = Q4; if (!posa(o.bin, t, q)) { o.mesh.visible = false; o.dead = true; return false; } o.dead = false; const e = Math.exp(-1.6 * dt), r = Math.exp(-.8 * dt); o.kx *= e; o.kz *= e; o.dx = (o.dx + o.kx * dt) * r; o.dz = (o.dz + o.kz * dt) * r;
+    o.x = (q[0] + q[2]) / 2 + o.dx; o.z = (q[1] + q[3]) / 2 + o.dz; o.a = Math.atan2(q[0] - q[2], q[1] - q[3]); const s = Math.sin(o.a), c = Math.cos(o.a); for (const [l, w] of o.shape) { const px = o.x + s * l, pz = o.z + c * l, d = this.map.sample(px, pz) - w; if (d < 0) { const g = this.map.grad(px, pz); o.x -= g[0] * d * .5; o.z -= g[1] * d * .5; } } return true;
   }
   spawn(o, px, pz, min, max) {
     const N = this.map.nodes, big = o.kind === 'vaporetto', pool = this.map.edgesNear(px, pz, max).filter(e => e.len > 5 && this.fits(o, e) && !(o.kind === 'gondola' && e.open) && N[e.a].adj.some(q => q !== e && this.fits(o, q)) && N[e.b].adj.some(q => q !== e && this.fits(o, q))); if (!pool.length) return false;
     for (let i = 0; i < 40; i++) { const e = this.R.pick(pool), t = this.R.range(.25, .75), A = N[e.a], B = N[e.b], x = lerp(A.x, B.x, t), z = lerp(A.z, B.z, t), d = Math.hypot(x - px, z - pz); if (d < min || d > max || this.list.some(q => q !== o && !q.dead && Math.hypot(q.x - x, q.z - z) < 18)) continue; const f = this.R.chance(.5); Object.assign(o, { from: f ? e.a : e.b, to: f ? e.b : e.a, edge: e, x, z, y: 0, sp: o.vmax, dead: false, near: false, kx: 0, kz: 0 }); o.a = Math.atan2(N[o.to].x - N[o.from].x, N[o.to].z - N[o.from].z); this.pick(o); return true; }
     return false;
   }
-  // larghezza minima del canale per ogni barca; si evitano i vicoli ciechi
-  fits(o, e) { return o.kind === 'vaporetto' ? (e.grand || e.open) && e.w > 26 : e.w >= (o.kind === 'gondola' ? 6.6 : o.kind === 'taxi' ? 9 : 10); }
+  // si evitano i vicoli ciechi
+  fits(o, e) { return passa(o.kind, e); }
   pick(o) { const N = this.map.nodes, n = N[o.to], big = o.kind === 'vaporetto', all = n.adj.filter(e => e !== o.edge && this.fits(o, e)), thru = all.filter(e => N[e.a === o.to ? e.b : e.a].adj.some(q => q !== e && this.fits(o, q))), ok = thru.length ? thru : all; const e = big && ok.some(q => q.grand) && this.R.chance(.7) ? ok.find(q => q.grand) : ok.length ? this.R.pick(ok) : o.edge; o.next = e; o.after = e.a === o.to ? e.b : e.a; }
-  update(dt, P, ev) {
-    const N = this.map.nodes, { waves, map } = this;
-    for (const o of this.list) {
-      const pd = Math.hypot(o.x - P.x, o.z - P.z); if (o.dead || pd > (o.kind === 'vaporetto' ? 330 : 190)) { if (!this.spawn(o, P.x, P.z, o.first ? 95 : 35, o.kind === 'vaporetto' ? 300 : 175)) { o.mesh.visible = false; o.dead = true; continue; } o.first = true; o.mesh.visible = true; }
+  // moto di una barca del traffico solito, attorno al giocatore; false se non c'è posto per farla comparire
+  naviga(o, dt, P, pd) {
+    const N = this.map.nodes, { map } = this;
+      if (o.dead || pd > (o.kind === 'vaporetto' ? 330 : 190)) { if (!this.spawn(o, P.x, P.z, o.first ? 95 : 35, o.kind === 'vaporetto' ? 300 : 175)) { o.mesh.visible = false; o.dead = true; return false; } o.first = true; o.mesh.visible = true; }
       const A = N[o.from], B = N[o.to], l = o.edge.len || 1, ux = (B.x - A.x) / l, uz = (B.z - A.z) / l, s = (o.x - A.x) * ux + (o.z - A.z) * uz, look = 5 + o.len * .55 + o.sp * .5; let tx, tz; const off = w => Math.min(w * .22, 5);
       if (s + look < l) { const w = off(o.edge.w); tx = A.x + ux * (s + look) - uz * w; tz = A.z + uz * (s + look) + ux * w; } else { const C = N[o.after], m = o.next.len || 1, qx = (C.x - B.x) / m, qz = (C.z - B.z) / m, w = off(o.next.w), k = Math.min(s + look - l, m); tx = B.x + qx * k - qz * w; tz = B.z + qz * k + qx * w; }
       if (s > l - 2 - o.len * .15) { o.from = o.to; o.to = o.after; o.edge = o.next; this.pick(o); }
@@ -151,6 +183,12 @@ export class Traffic {
       const fx = Math.sin(o.a), fz = Math.cos(o.a); let v = o.vmax * (1 - .6 * smooth(.3, 1.3, Math.abs(da))); for (const q of [...this.list, P]) { if (q === o || q.dead) continue; const dx = q.x - o.x, dz = q.z - o.z, f = dx * fx + dz * fz, g = Math.abs(-dx * fz + dz * fx), r = o.len / 2 + (q.len || 5.6) / 2 + 3; if (f > 0 && f < r + 4 && g < (o.beam + (q.beam || 2)) / 2 + .5) { v = Math.min(v, Math.max(0, (f - r) * .8)); if (q === P && v < .3 && o.edge.w < 16) o.wait = (o.wait || 0) + dt; } } if (o.wait > 1.4) { o.back = 3.5; o.wait = 0; } if (o.back > 0) { o.back -= dt; v = -1.9; } o.sp = damp(o.sp, v, 1.2, dt);
       o.kx *= Math.exp(-1.6 * dt); o.kz *= Math.exp(-1.6 * dt); o.x += (fx * o.sp + o.kx) * dt; o.z += (fz * o.sp + o.kz) * dt;
       for (const [q, r] of o.shape) { const px = o.x + fx * q, pz = o.z + fz * q, d = map.sample(px, pz) - r; if (d < 0) { const [nx, nz] = map.grad(px, pz); o.x -= nx * d * .5; o.z -= nz * d * .5; const cr = (fz * q * nx - fx * q * nz); o.a += clamp(cr * -d * .02, -.02, .02); } }
+      return true;
+  }
+  update(dt, P, ev, t = 0) {
+    const { waves } = this;
+    for (const o of this.list) {
+      if (!(o.bin ? this.sulBinario(o, dt, t) : this.naviga(o, dt, P, Math.hypot(o.x - P.x, o.z - P.z)))) continue; const pd = Math.hypot(o.x - P.x, o.z - P.z), fx = Math.sin(o.a), fz = Math.cos(o.a); if (o.bin) o.mesh.visible = pd < 330;
       // urto con il giocatore
       // stallo contro il giocatore in un canale stretto: per qualche secondo l'altra barca non fa più ostacolo
       o.ghost = Math.max(0, (o.ghost || 0) - dt); if (o.hold > 1.8) { o.hold = 0; o.ghost = 5; }

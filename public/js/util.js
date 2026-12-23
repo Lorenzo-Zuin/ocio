@@ -3,6 +3,8 @@ export const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+// a differenza di Math.hypot dà lo stesso risultato in tutti i browser: serve al percorso comune delle gare
+export const hyp = (x, z) => Math.sqrt(x * x + z * z);
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function rng(seed) {

@@ -1,0 +1,120 @@
+// Stanza di gara: posti, opzioni, partenza comune, tappe e punteggi. Le posizioni delle barche passano senza essere salvate.
+import { DurableObject } from 'cloudflare:workers';
+import { MAX, OPZIONI, ordina, premio, malus, pulisci } from '../public/js/regole.js';
+
+const ASSENZA = 25_000, VUOTA = 3 * 60_000, MAI_USATA = 10 * 60_000, GRIGLIA = 20_000, CONTO = 4_000, ULTIMI = { arrivo: 60_000, punti: 90_000 }, DURATA = 15 * 60_000, SCRITTA = 2048;
+const TOKEN = /^[0-9a-f-]{36}$/;
+
+export class Stanza extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env); this.s = null; this.resta = new Map(); this.ritmo = new Map(); this.traffico = new WeakMap();
+    ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('stanza')) ?? null; });
+  }
+
+  async crea(codice) {
+    if (this.s) return false;
+    this.s = { codice, fase: 'attesa', capo: '', seq: 0, gara: 0, opz: { vince: 'arrivo', consegne: 3, urti: true }, giocatori: [], seme: 0, griglia: null, partenza: null, scade: null, vuota: Date.now() + MAI_USATA - VUOTA, avviso: '' };
+    await this.salva(); return true;
+  }
+
+  async fetch() {
+    const { 0: client, 1: server } = new WebSocketPair(); this.ctx.acceptWebSocket(server); if (!this.s) this.rifiuta(server, 'assente', 4404);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, testo) {
+    const s = this.s; if (!s) return this.rifiuta(ws, 'assente', 4404);
+    if (typeof testo !== 'string' || testo.length > SCRITTA) return ws.close(1009, 'troppo lungo'); if (this.raffica(ws)) return ws.close(1008, 'troppi messaggi');
+    let m; try { m = JSON.parse(testo); } catch { return ws.close(1007, 'non leggibile'); } if (!m || typeof m !== 'object') return ws.close(1007, 'non leggibile');
+    if (m.t === 'ping') return this.manda(ws, { t: 'pong', c: +m.c || 0, ora: Date.now() });
+    if (m.t === 'entra') return this.entra(ws, m);
+    const io = s.giocatori.find(p => p.id === this.id(ws)); if (!io) return;
+    switch (m.t) {
+      case 'p': return this.posizione(ws, io, m.d);
+      case 'opzioni': { if (s.fase !== 'attesa' || io.id !== s.capo) return; for (const k in OPZIONI) if (OPZIONI[k].includes(m[k])) s.opz[k] = m[k]; s.avviso = ''; return this.avvisa(); }
+      case 'via': return this.via(io);
+      case 'pronto': { if (s.fase !== 'griglia' && s.fase !== 'gara') return; io.pronto = true; io.impronta = String(m.h).slice(0, 16); if (s.fase === 'griglia') this.forseParte(); return this.avvisa(); }
+      case 'tappa': return this.tappa(io, m);
+      case 'urto': return this.urto(io, m);
+      case 'ancora': if (s.fase === 'fine' && io.id === s.capo) { this.inAttesa(); return this.avvisa(); } return;
+      case 'esci': ws.serializeAttachment(null); ws.close(1000, 'ciao'); return this.lascia(io, true);
+    }
+  }
+  async webSocketClose(ws) { await this.caduta(ws); try { ws.close(1000, 'chiusa'); } catch { /* già chiusa */ } }
+  async webSocketError(ws) { await this.caduta(ws); }
+
+  // ---- posti ----
+  async entra(ws, m) {
+    const s = this.s; if (!TOKEN.test(String(m.chi))) return ws.close(1008, 'identificativo');
+    let io = s.giocatori.find(p => p.chi === m.chi);
+    if (io) { for (const w of this.ctx.getWebSockets()) if (w !== ws && this.id(w) === io.id) { w.serializeAttachment(null); this.rifiuta(w, 'doppia', 4001); } io.assente = null; io.uscito = false; }
+    else {
+      if (s.fase !== 'attesa') return this.rifiuta(ws, 'in gara', 4409); if (s.giocatori.length >= MAX) return this.rifiuta(ws, 'piena', 4403);
+      const base = pulisci(m.nome); let nome = base; for (let n = 2; s.giocatori.some(p => p.nome === nome); n++) nome = `${base} ${n}`;
+      io = { id: `g${++s.seq}`, chi: m.chi, nome, colore: [0, 1, 2, 3].find(c => s.giocatori.every(p => p.colore !== c)), assente: null, uscito: false, pronto: false, impronta: '', corsia: 0, passo: 0, punti: 0, fine: null, vinte: 0, urti: 0 }; s.giocatori.push(io);
+    }
+    ws.serializeAttachment({ id: io.id }); s.vuota = null; if (!s.giocatori.some(p => p.id === s.capo && p.assente === null)) s.capo = io.id; return this.avvisa();
+  }
+  async caduta(ws) { const s = this.s, id = this.id(ws), io = s?.giocatori.find(p => p.id === id); ws.serializeAttachment(null); if (io && !this.ctx.getWebSockets().some(w => w !== ws && this.id(w) === id)) await this.lascia(io, false); }
+  async lascia(io, uscito) {
+    const s = this.s; io.assente = Date.now(); io.uscito = uscito; if (uscito && s.fase === 'attesa') s.giocatori = s.giocatori.filter(p => p !== io);
+    if (s.capo === io.id) s.capo = this.presenti()[0]?.id ?? s.capo; if (!this.presenti().length) s.vuota = Date.now();
+    if (s.fase === 'griglia') this.forseParte(); else if (s.fase === 'gara') this.forseFinisce(); return this.avvisa();
+  }
+  presenti() { return this.s.giocatori.filter(p => p.assente === null); }
+
+  // ---- gara ----
+  via(io) {
+    const s = this.s; if (s.fase !== 'attesa' || io.id !== s.capo || this.presenti().length < 2) return; s.giocatori = this.presenti(); s.gara++; s.avviso = '';
+    s.giocatori.forEach((p, i, l) => Object.assign(p, { pronto: false, impronta: '', corsia: (i + s.gara) % l.length, passo: 0, punti: 0, fine: null, urti: 0 }));
+    Object.assign(s, { fase: 'griglia', seme: crypto.getRandomValues(new Uint32Array(1))[0], griglia: Date.now() + GRIGLIA, partenza: null, scade: null }); this.resta.clear(); return this.avvisa();
+  }
+  // si parte quando tutti hanno calcolato lo stesso percorso; l'impronta diversa indica una pagina non aggiornata
+  forseParte(subito = false) {
+    const s = this.s, qui = this.presenti(), pronti = qui.filter(p => p.pronto); if (!pronti.length || (pronti.length < qui.length && !subito)) return;
+    if (pronti.some(p => p.impronta !== pronti[0].impronta)) { this.inAttesa(); s.avviso = 'percorso'; return; }
+    Object.assign(s, { fase: 'gara', griglia: null, partenza: Date.now() + CONTO, scade: Date.now() + CONTO + DURATA });
+  }
+  tappa(io, m) {
+    const s = this.s, n = m.n, ora = Date.now(); if (s.fase !== 'gara' || ora < s.partenza || io.fine !== null || n !== io.passo + 1 || n > s.opz.consegne * 2) return;
+    const integro = Math.min(1, Math.max(0, Number(m.i) || 0)), posto = s.giocatori.filter(p => p !== io && p.passo >= n).length, ev = { e: 'tappa', id: io.id, n, posto, punti: 0 }; io.passo = n;
+    if (n % 2 === 0) { ev.punti = premio(integro, posto); io.punti += ev.punti; }
+    if (n === s.opz.consegne * 2) { io.fine = ora - s.partenza; if (!posto) s.scade = Math.min(s.scade, ora + ULTIMI[s.opz.vince]); this.forseFinisce(); }
+    return this.avvisa([ev]);
+  }
+  urto(io, m) {
+    const s = this.s, ora = Date.now(); if (s.fase !== 'gara' || s.opz.vince !== 'punti' || io.fine !== null || ora < s.partenza || ora - (this.ritmo.get(io.id) ?? 0) < 500) return; this.ritmo.set(io.id, ora);
+    const v = malus(m.q); io.punti -= v; io.urti++; return this.avvisa([{ e: 'urto', id: io.id, punti: -v }]);
+  }
+  // chi perde la connessione ha qualche secondo per rientrare prima di essere considerato fuori
+  forseFinisce() { const ora = Date.now(); if (!this.s.giocatori.some(p => p.fine === null && !p.uscito && (p.assente === null || ora < p.assente + ASSENZA))) this.fine(); }
+  fine() { const s = this.s; if (s.fase !== 'gara') return; Object.assign(s, { fase: 'fine', scade: null }); s.giocatori = ordina(s.giocatori, s.opz.vince, this.resta); s.giocatori[0].vinte++; }
+  inAttesa() { const s = this.s; s.giocatori = this.presenti(); Object.assign(s, { fase: 'attesa', griglia: null, partenza: null, scade: null, avviso: '' }); }
+  posizione(ws, io, d) {
+    if (this.s.fase !== 'gara' || !Array.isArray(d) || d.length !== 10 || !d.every(v => typeof v === 'number' && Math.abs(v) < 1e7)) return; this.resta.set(io.id, d[9]);
+    const t = JSON.stringify({ t: 'p', id: io.id, d }); for (const w of this.ctx.getWebSockets()) if (w !== ws && this.id(w)) try { w.send(t); } catch { }
+  }
+
+  // ---- tempo ----
+  async alarm() {
+    const s = this.s, ora = Date.now(); if (!s) return;
+    if (s.vuota !== null && ora >= s.vuota + VUOTA) { for (const w of this.ctx.getWebSockets()) w.close(1001, 'chiusa'); this.s = null; return this.ctx.storage.deleteAll(); }
+    if (s.fase === 'attesa' || s.fase === 'fine') s.giocatori = s.giocatori.filter(p => s.fase === 'fine' || p.assente === null || ora < p.assente + ASSENZA);
+    if (s.fase === 'griglia' && ora >= s.griglia) { this.forseParte(true); if (s.fase === 'griglia') { this.inAttesa(); s.avviso = 'tempo'; } } if (s.fase === 'gara') { if (ora >= s.scade) this.fine(); else this.forseFinisce(); }
+    return this.avvisa();
+  }
+  async salva() {
+    const s = this.s, t = []; await this.ctx.storage.put('stanza', s); if (s.vuota !== null) t.push(s.vuota + VUOTA); if (s.griglia !== null) t.push(s.griglia); if (s.scade !== null) t.push(s.scade);
+    const ora = Date.now(); if (s.fase === 'attesa' || s.fase === 'gara') for (const p of s.giocatori) if (p.assente !== null && (s.fase === 'attesa' || p.assente + ASSENZA > ora)) t.push(p.assente + ASSENZA); if (t.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...t), ora + 20)); else await this.ctx.storage.deleteAlarm();
+  }
+
+  // ---- messaggi ----
+  async avvisa(ev = []) {
+    await this.salva(); const { giocatori, vuota, seq, ...s } = this.s, stanza = { ...s, giocatori: giocatori.map(({ chi, impronta, assente, ...p }) => ({ ...p, assente: assente !== null })) };
+    for (const w of this.ctx.getWebSockets()) { const tu = this.id(w); if (tu) this.manda(w, { t: 'stato', ora: Date.now(), tu, stanza, ev }); }
+  }
+  id(ws) { return ws.deserializeAttachment()?.id ?? null; }
+  manda(ws, m) { try { ws.send(JSON.stringify(m)); } catch { } }
+  rifiuta(ws, motivo, codice) { this.manda(ws, { t: 'errore', motivo }); ws.close(codice, motivo); }
+  raffica(ws) { const ora = Date.now(), v = this.traffico.get(ws); if (!v || ora - v.da > 10_000) { this.traffico.set(ws, { da: ora, n: 1 }); return false; } return ++v.n > 300; }
+}
