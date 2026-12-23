@@ -1,0 +1,9 @@
+{
+  // Sito statico su Cloudflare Workers: ogni push su main aggiorna ocio.lorenzozuin.com
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ocio",
+  "compatibility_date": "2026-12-23",
+  "assets": { "directory": "./public/" },
+  "routes": [{ "pattern": "ocio.lorenzozuin.com", "custom_domain": true }],
+  "workers_dev": false
+}

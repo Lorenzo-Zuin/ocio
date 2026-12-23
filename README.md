@@ -4,7 +4,7 @@ Gioco 3D nel browser: si guida un barchino a motore, di notte, nei canali veri d
 
 **Si gioca qui: [ocio.lorenzozuin.com](https://ocio.lorenzozuin.com/)**
 
-![La barca davanti a San Marco](anteprima.jpg)
+![La barca davanti a San Marco](public/anteprima.jpg)
 
 «Ocio!» in veneziano vuol dire «attento!»: è quello che gridano i gondolieri quando la barca passa troppo vicino.
 
@@ -30,24 +30,28 @@ Su telefono e tablet i comandi sono sullo schermo. È necessario un browser con 
 
 ## Provarlo in locale
 
-Sono file statici, senza compilazione. È sufficiente un server web nella cartella:
+Sono file statici, senza compilazione. È sufficiente un server web:
 
 ```
-python -m http.server 8000
+python -m http.server 8000 -d public
 ```
 
 Poi si apre `http://localhost:8000`.
 
 ## Contenuto
 
-- `index.html`: pagina e interfaccia
-- `js/`: gioco, acqua, città, barche, mappa e suoni
-- `data/`: pianta della città, rete dei canali e modelli 3D
+- `public/index.html`: pagina e interfaccia
+- `public/js/`: gioco, acqua, città, barche, mappa e suoni
+- `public/data/`: pianta della città, rete dei canali e modelli 3D
+- `public/font/`: caratteri
+- `wrangler.jsonc`: configurazione di Cloudflare Workers, che aggiorna il sito a ogni push su `main`
+
+Il sito non carica niente da server esterni.
 
 La pianta è in scala 1:1. Monumenti, facciate e barche sono ricostruzioni, non rilievi.
 
 ## Crediti e licenze
 
-- Pianta, canali, ponti e nomi: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). I dati derivati in `data/city.json`, `data/net.json`, `data/mappa.json`, `data/map.webp` e `data/sdf.webp` sono disponibili con licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-- [three.js](https://threejs.org/), licenza MIT.
-- Caratteri [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed) e [IM Fell Double Pica SC](https://fonts.google.com/specimen/IM+Fell+Double+Pica+SC), licenza SIL OFL.
+- Pianta, canali, ponti e nomi: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). I dati derivati in `public/data/city.json`, `data/net.json`, `data/mappa.json`, `data/map.webp` e `data/sdf.webp` sono disponibili con licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- [three.js](https://threejs.org/), licenza MIT: [testo](public/js/lib/three-0.180.0/LICENSE).
+- Caratteri [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed) e [IM Fell Double Pica SC](https://fonts.google.com/specimen/IM+Fell+Double+Pica+SC), licenza SIL OFL: testi in `public/font/`.
