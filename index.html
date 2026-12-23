@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Laguna di notte</title>
+<meta name="description" content="Un gioco 3D nei canali veri di Venezia, di notte e in barchino: consegne a tempo, giro libero, mappa con waypoint e monumenti.">
+<meta name="theme-color" content="#061315">
+<link rel="canonical" href="https://ocio.lorenzozuin.com/">
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="it_IT">
+<meta property="og:title" content="Laguna di notte">
+<meta property="og:description" content="Un gioco 3D nei canali veri di Venezia, di notte e in barchino: consegne a tempo, giro libero, mappa con waypoint e monumenti.">
+<meta property="og:url" content="https://ocio.lorenzozuin.com/">
+<meta property="og:image" content="https://ocio.lorenzozuin.com/anteprima.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IM+Fell+Double+Pica+SC&display=swap">
+<style>
+:root{color-scheme:dark;--muro:#eef0ea;--nero:#12181a;--lime:#d3ff2e;--rosso:#ff6a54;--acqua:#0a2429;--rosa:#ff62c4}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#061315;color:var(--muro);font:500 17px/1.4 "Barlow Condensed","Arial Narrow",Arial,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0;touch-action:none}
+/* i cartelli riprendono i «nizioleti», le scritte su intonaco bianco dei muri veneziani */
+.niz{background:var(--muro);color:var(--nero);border:2px solid var(--nero);outline:5px solid var(--muro);box-shadow:0 14px 40px #0009;font-family:"IM Fell Double Pica SC","Palatino Linotype",Georgia,serif}
+button{font:700 20px/1 "Barlow Condensed","Arial Narrow",Arial,sans-serif;min-height:50px;padding:0 24px;border:0;background:var(--muro);color:var(--nero);cursor:pointer}
+button:hover{background:#fff}button:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+button.go{background:var(--lime)}button.go:hover{background:#e2ff70}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padding:clamp(18px,5vw,64px);background:linear-gradient(90deg,#041012d9 0,#04101266 42%,#04101200 66%)}
+h1{margin:0 0 0 5px;align-self:flex-start;padding:14px 26px 18px;font-weight:400;font-size:clamp(38px,6.4vw,74px);line-height:1}
+#title p{margin:0;max-width:34ch;font-size:clamp(18px,2vw,22px)}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.keys{display:grid;grid-template-columns:repeat(3,max-content);gap:4px 28px;margin:0;padding:0;list-style:none;font-size:16px;color:#c5d2d0}.keys b{color:#fff;font-weight:700}
+#fonte{max-width:60ch;font-size:14px;color:#a9b8b6}#fonte a{color:inherit}
+#best{min-height:1.4em;color:var(--lime);font-weight:600}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 6px #000c}
+#job{position:absolute;left:21px;top:21px;width:min(270px,44vw);padding:8px 14px 11px;text-shadow:none}
+#job small{display:flex;justify-content:space-between;font:600 15px/1.3 "Barlow Condensed","Arial Narrow",Arial,sans-serif;color:#4d585a}#job small b{color:var(--nero)}
+#jn{font-size:25px;line-height:1.05}#jp{font-size:18px;line-height:1.15;margin-top:3px}#jx{font:500 15px/1.3 "Barlow Condensed","Arial Narrow",Arial,sans-serif;color:#4d585a}
+.bar{height:7px;background:#0005;margin-top:7px}.bar i{display:block;height:100%;background:var(--lime);transition:width .1s linear}#job .bar{background:#12181a2b}#job .bar i{background:#2f7d4a}
+#clock{position:absolute;top:10px;left:50%;transform:translateX(-50%);text-align:center;line-height:.9}
+#time{font-size:clamp(54px,8vw,84px);font-weight:700;font-variant-numeric:tabular-nums}#time.low{color:var(--rosso)}
+#points{position:absolute;right:22px;top:16px;text-align:right;width:150px}#score{font-size:38px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}#mult{font-size:30px;font-weight:700;color:var(--lime);line-height:1.1;display:inline-block}
+#mbox{position:absolute;left:18px;bottom:18px;width:clamp(130px,19vw,200px);aspect-ratio:1;pointer-events:auto}#mbox button{position:absolute;padding:0;min-height:0;border-radius:50%}#bMappa{inset:0;border:3px solid var(--muro);box-shadow:0 6px 24px #0008;overflow:hidden;background:#0d3238}#bMappa:hover{border-color:var(--lime)}#map{display:block;width:100%;height:100%}
+#mIn,#mOut{left:100%;width:32px;height:32px;font-size:22px;border:2px solid var(--nero)!important}#mIn{bottom:44px;margin-left:-6px}#mOut{bottom:6px;margin-left:-20px}
+#wp{position:absolute;left:0;bottom:calc(100% + 10px);width:max-content;max-width:min(300px,60vw);padding:2px 10px 3px;background:#0b1a1ccc;color:var(--muro);font-size:17px;font-weight:600;line-height:1.25;text-shadow:none}#wp.rosa{background:var(--rosa);color:var(--nero)}
+#carta{position:fixed;inset:0;background:#0d3238}#cm{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;cursor:crosshair}
+#cBox{position:absolute;left:21px;top:21px;width:min(290px,calc(100vw - 42px));max-height:calc(100dvh - 110px);overflow:auto;padding:8px 14px 12px}#cBox h2{margin:0;font-weight:400;font-size:27px;line-height:1.1}#cBox p{margin:6px 0 0;font:500 16px/1.3 "Barlow Condensed","Arial Narrow",Arial,sans-serif;color:#4d585a}#cBox p:empty{display:none}#cTot{font-weight:700!important;color:var(--nero)!important}
+#cList{list-style:none;margin:0;padding:0;counter-reset:w}#cList li{display:flex;align-items:center;gap:9px;counter-increment:w;font-size:19px;line-height:1.1;min-height:44px;border-bottom:1px solid #12181a26}#cList li:before{content:counter(w);flex:none;width:24px;height:24px;border-radius:50%;background:var(--rosa);border:2px solid var(--nero);display:grid;place-items:center;font:700 15px/1 "Barlow Condensed",Arial,sans-serif}#cList span{flex:1}#cList button{min-height:44px;min-width:44px;padding:0 6px;font-size:16px;background:none;color:#4d585a;text-decoration:underline}#cList button:hover{color:var(--nero)}#cBox button:focus-visible{outline-color:var(--nero);outline-offset:-3px}#cClear{margin-top:10px;min-height:44px;font-size:17px;padding:0 16px;background:var(--nero);color:var(--muro)}#cClear:hover{background:#2a3436}
+#cClose{position:absolute;right:18px;top:18px;box-shadow:0 6px 24px #0008}#cZoom{position:absolute;right:18px;bottom:40px;display:grid;gap:6px;box-shadow:0 6px 24px #0008}#cZoom button{width:50px;padding:0;font-size:28px;display:grid;place-items:center}
+#cScala{position:absolute;left:21px;bottom:16px;border:2px solid var(--muro);border-top:0;height:9px;text-align:center;font-size:15px;font-weight:600;line-height:1;white-space:nowrap;color:var(--muro);text-shadow:0 0 4px #000,0 0 4px #000;padding:0;display:flex;align-items:flex-end;justify-content:center}#cFonte{position:absolute;right:18px;bottom:12px;font-size:13px;color:var(--muro);text-shadow:0 0 4px #000,0 0 4px #000}
+#speed{position:absolute;right:22px;bottom:18px;text-align:right;width:190px;line-height:.85}#spd{font-size:78px;font-weight:700;font-variant-numeric:tabular-nums}#speed span+span{font-size:22px;margin-left:6px}
+#speed .bar{height:10px;background:#0007}#speed small{font-size:15px;line-height:1.6}.turbo #tank{background:#fff}
+#area{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);padding:7px 24px 10px;font-size:27px;line-height:1.1;text-shadow:none;opacity:0;white-space:nowrap}#area.show{animation:area 3.4s both}
+@keyframes area{0%{opacity:0;translate:0 12px}10%,78%{opacity:1;translate:0}100%{opacity:0}}
+#toasts{position:absolute;left:50%;top:21%;transform:translateX(-50%);text-align:center;width:min(92vw,560px)}#toasts div{font-size:27px;font-weight:700;line-height:1.15;animation:toast 1.7s both}#toasts .big{color:var(--lime);font-size:34px}#toasts .bad{color:#ff8d7a}#toasts .rosa{color:#ff8ad4}
+@keyframes toast{0%{opacity:0;scale:.8}12%{opacity:1;scale:1}75%{opacity:1}100%{opacity:0;translate:0 -14px}}
+#job{transform-origin:0 0}#mult{transform-origin:100% 50%}.pop{animation:pop .35s}@keyframes pop{40%{scale:1.16}}
+#slow{position:absolute;left:50%;top:58%;transform:translateX(-50%);background:var(--lime);color:var(--nero);font-weight:700;font-size:24px;padding:3px 16px;text-shadow:none}
+#bubble{position:fixed;left:0;top:0;background:var(--muro);color:var(--nero);padding:4px 14px 6px;font:24px/1.1 "IM Fell Double Pica SC",Georgia,serif;pointer-events:none;white-space:nowrap}#bubble:after{content:"";position:absolute;left:50%;top:100%;border:8px solid transparent;border-top-color:var(--muro);margin-left:-8px}
+.free #job,.free #clock,.free #points{display:none}
+.panel{position:fixed;inset:0;display:grid;place-items:center;background:#04101299;padding:20px}.panel>div{padding:22px 34px 28px;text-align:center;width:min(430px,92vw)}.panel h2{margin:0;font-weight:400;font-size:42px;line-height:1.05}
+.panel dl{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;margin:12px 0 20px;font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif}.panel dl div:first-child{grid-column:1/-1}.panel dt{font-size:16px;color:#4d585a}.panel dd{margin:0;font-size:32px;font-weight:700;line-height:1}.panel div:first-child>dd{font-size:66px}
+.panel .row{justify-content:center;margin-top:18px}.panel button:not(.go){background:var(--nero);color:var(--muro)}
+#touch{display:none}
+@media (pointer:coarse){#touch{display:block}.keys{display:none}#mbox{bottom:auto;top:180px;width:112px}#mIn,#mOut{width:44px;height:44px;margin:0}#mIn{left:0;bottom:auto;top:calc(100% + 8px)}#mOut{left:52px;bottom:auto;top:calc(100% + 8px)}#wp{bottom:auto;top:calc(100% + 60px);font-size:15px;max-width:46vw}#speed{bottom:210px;width:110px}#spd{font-size:46px}#area{bottom:39%}
+#stick,#touch button{position:fixed;pointer-events:auto;touch-action:none}#stick{left:18px;bottom:26px;width:168px;height:92px;border:2px solid #eef0ea88;border-radius:46px;background:#0416184d}#stick i{position:absolute;left:50%;top:50%;width:66px;height:66px;margin:-33px;border-radius:50%;background:#eef0eacc}
+#touch button{min-height:0;padding:0;width:74px;height:74px;border-radius:50%;font-size:17px;background:#eef0eab8}#touch button.on{background:var(--lime)}#tGas{right:18px;bottom:26px;width:92px!important;height:92px!important}#tDrift{right:122px;bottom:22px}#tTurbo{right:22px;bottom:128px}#tBrake{right:112px;bottom:106px;width:60px!important;height:60px!important;font-size:15px!important}}
+@media (max-width:760px){.keys{grid-template-columns:repeat(2,max-content);gap:3px 20px}#job{padding:6px 10px 8px;width:min(210px,46vw)}#jn{font-size:20px}#jx{display:none}#jp{font-size:16px}#points{width:100px;right:14px}#score{font-size:28px}#clock{left:auto;right:14px;top:6px;transform:none;text-align:right}#time{font-size:50px}#points{top:58px!important}#title{background:linear-gradient(0deg,#041012e6 0,#04101299 45%,#04101200 72%)}#area{font-size:21px}#toasts div{font-size:21px}#toasts .big{font-size:25px}}
+@media (max-width:620px){#cBox{top:auto;bottom:0;left:0;width:100vw;max-height:38dvh;border-width:2px 0 0;outline:0;padding:8px 16px 14px}#cZoom{bottom:auto;top:84px}#cScala{bottom:auto;top:26px}#cFonte{bottom:auto;top:46px;right:auto;left:20px}#cClose{min-height:44px}}
+@media (max-height:520px){.keys{display:none}h1{font-size:40px}#title{gap:12px}}
+@media (pointer:coarse) and (max-height:520px){#mbox{top:150px;width:92px}#mIn,#mOut{left:calc(100% + 8px);top:0}#mOut{top:48px}#wp{left:calc(100% + 62px);top:0}#speed{bottom:auto;top:12px;right:130px}#area{bottom:5%}#cBox{width:min(250px,40vw);max-height:calc(100dvh - 42px)}}
+@media (prefers-reduced-motion:reduce){.pop,#toasts div{animation-duration:.01s;animation-name:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" tabindex="-1" aria-label="Scena del gioco"></canvas>
+<main id="title">
+  <h1 class="niz">Laguna di notte</h1>
+  <p>Consegne in barchino, a tutta velocità, nei canali veri di Venezia.</p>
+  <div id="load" role="status">Preparo la laguna…</div>
+  <div id="go" hidden>
+    <div class="row"><button class="go" id="bPlay">Consegne a tempo</button><button id="bFree">Giro libero</button><button id="bMusic" aria-pressed="true">Musica attiva</button></div>
+    <div id="best"></div>
+  </div>
+  <ul class="keys"><li><b>W S</b> o frecce: gas, freno</li><li><b>A D</b> o frecce: timone</li><li><b>Spazio</b>: derapata</li><li><b>Maiusc</b>: turbo</li><li><b>M</b>: mappa e waypoint</li><li><b>+ −</b> o rotella: zoom della mappa</li><li><b>R</b>: torna al centro del canale</li><li><b>H</b>: tromba</li><li><b>N</b>: musica</li></ul>
+  <small id="fonte">Pianta della città: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, licenza ODbL. Facciate e barche sono ricostruzioni.</small>
+</main>
+<div id="hud" hidden>
+  <div id="job" class="niz"><small><span id="jt"></span><b id="jd"></b></small><div id="jn"></div><div id="jp"></div><div id="jx"></div><div class="bar" id="jiw" title="Stato del carico"><i id="ji"></i></div></div>
+  <div id="clock"><div id="time">0</div></div>
+  <div id="points"><div id="score">0</div><div id="mult">×1</div><div class="bar"><i id="heat"></i></div></div>
+  <div id="mbox"><div id="wp" hidden></div><button id="bMappa" tabindex="-1" aria-label="Apri la mappa grande"><canvas id="map" width="340" height="340"></canvas></button><button id="mIn" tabindex="-1" aria-label="Ingrandisci la mappa">+</button><button id="mOut" tabindex="-1" aria-label="Riduci la mappa">−</button></div>
+  <div id="speed"><span id="spd">0</span><span>nodi</span><div class="bar"><i id="tank"></i></div><small>Turbo</small></div>
+  <div id="area" class="niz"></div><div id="toasts" role="status"></div><div id="slow" hidden>Rallentare per attraccare</div>
+  <div id="touch"><div id="stick"><i></i></div><button id="tGas">Gas</button><button id="tDrift">Derapa</button><button id="tTurbo">Turbo</button><button id="tBrake">Freno</button></div>
+</div>
+<div id="bubble" hidden></div>
+<section id="carta" role="dialog" aria-modal="true" aria-label="Mappa di Venezia" hidden>
+  <canvas id="cm" tabindex="0" aria-label="Mappa di Venezia. Frecce per spostarsi, più e meno per lo zoom, Invio per mettere un waypoint al centro, Canc per togliere l'ultimo."></canvas>
+  <div id="cBox" class="niz"><h2>Waypoint</h2><ol id="cList"></ol><p id="cTot"></p><p id="cHint" role="status"></p><button id="cClear" hidden>Togli tutti</button></div>
+  <button id="cClose" class="go">Torna al gioco</button>
+  <div id="cZoom"><button id="cIn" aria-label="Ingrandisci">+</button><button id="cOut" aria-label="Riduci">−</button><button id="cMe" aria-label="Centra sulla barca"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l7 18-7-4.5L5 21z" fill="currentColor"/></svg></button></div>
+  <div id="cScala"></div><small id="cFonte">© OpenStreetMap contributors</small>
+</section>
+<section id="pause" class="panel" hidden><div class="niz"><h2>Pausa</h2><div class="row"><button class="go" id="bResume">Riprendi</button><button id="bMap">Mappa</button><button id="bQuit">Esci</button></div></div></section>
+<section id="over" class="panel" hidden><div class="niz"><h2 id="oHead"></h2><dl><div><dt>Punti</dt><dd id="oScore"></dd></div><div><dt>Consegne</dt><dd id="oDone"></dd></div><div><dt>Record</dt><dd id="oBest"></dd></div></dl><div class="row"><button class="go" id="bAgain">Altra partita</button><button id="bHome">Menu</button></div></div></section>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
