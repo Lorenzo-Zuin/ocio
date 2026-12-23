@@ -1,4 +1,5 @@
 // Prova del server delle gare: node test/server.mjs [indirizzo], con `npm run serve` acceso.
+import { volgare } from '../server/nomi.mjs';
 const B = process.argv[2] || 'http://localhost:8788', O = new URL(B).origin, w = ms => new Promise(r => setTimeout(r, ms)); let ok = 0, no = 0, rifiuti = 0;
 const vero = (c, t) => { c ? ok++ : no++; if (!c) console.log('NO  ' + t); };
 const stanza = async () => (await (await fetch(B + '/api/stanza', { method: 'POST', headers: { origin: O } })).json()).codice;
@@ -42,7 +43,8 @@ const prove = {
     b.di({ t: 'colpito', da: a.tu, n: 82 }); b.di({ t: 'colpito', da: a.tu, n: 82 }); b.di({ t: 'colpito', da: a.tu, n: 99 }); a.di({ t: 'colpito', da: a.tu, n: 82 }); d.di({ t: 'colpito', da: a.tu, n: 82 }); await w(120); vero(a.io.punti === 100, 'un colpo vale 50 punti, una volta per avversario: 100, avuti ' + a.io.punti); vero(d.ev.filter(e => e.e === 'colpito').length === 2, 'colpi annunciati a tutti');
     await alla(20900); L(a, 209); await w(80); vero(b.lanci.length === 3, 'nuovo lancio dopo la ricarica: 3, avuti ' + b.lanci.length); for (const p of [d, b, a]) p.di({ t: 'esci' });
   },
+  async nomi() { for (const n of ['Cazzo', 'c4zz0', 'm.e.r.d.a', 'Porco Dio', 'FUCK', 'StronzoBepi']) vero(volgare(n), 'nome volgare: ' + n); for (const n of ['Bepi', 'Barcazza', 'Nane 2', 'Rialto', 'Barcaiolo', 'Moby Dick']) vero(!volgare(n), 'nome pulito: ' + n); },
   async senza() { const [a, b] = await gara(2, { vince: 'arrivo', congegni: false }); vero(a.s.opz.congegni === false, 'opzione congegni'); a.di({ t: 'ping', c: 1 }); await fino(() => a.pong); await w(a.s.partenza - a.pong.ora + 8200); a.di({ t: 'congegno', n: 82, d: [1, 2, 3, 4], b: '' }); await w(100); vero(!b.lanci.length, 'gara senza congegni'); for (const p of [a, b]) p.di({ t: 'esci' }); },
-  async impronta() { const c = await stanza(), a = await new G(c, 'a').apri(), b = await new G(c, 'b').apri(); await w(50); a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); a.di({ t: 'pronto', h: '1' }); b.di({ t: 'pronto', h: '2' }); await fino(() => a.s.avviso); vero(a.s.fase === 'attesa' && a.s.avviso === 'percorso', 'percorsi diversi: non si parte'); },
+  async impronta() { const c = await stanza(), a = await new G(c, 'C4zzo').apri(), b = await new G(c, 'b').apri(); await w(50); vero(a.io.nome === 'Barcaiolo' && b.io.nome === 'b', 'nome volgare sostituito: ' + a.io.nome); a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); a.di({ t: 'pronto', h: '1' }); b.di({ t: 'pronto', h: '2' }); await fino(() => a.s.avviso); vero(a.s.fase === 'attesa' && a.s.avviso === 'percorso', 'percorsi diversi: non si parte'); },
 };
 await Promise.all(Object.entries(prove).map(async ([n, f]) => { try { await f(); } catch (e) { no++; console.log('NO  ' + n + ': ' + e.stack); } })); console.log(`${ok} riuscite, ${no} fallite${rifiuti ? `; ${rifiuti} connessioni rifiutate: il limite è 30 al minuto, riprovare fra un minuto` : ''}`); process.exit(no ? 1 : 0);
