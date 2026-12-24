@@ -9,7 +9,8 @@ class G {
   di(m) { this.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); } get io() { return this.s.giocatori.find(p => p.id === this.tu); }
 }
 const fino = async (f, ms = 6000) => { for (let t = 0; t < ms; t += 30) { if (f()) return true; await w(30); } return false; };
-const gara = async (n, opz) => { const c = await stanza(), g = []; for (let i = 0; i < n; i++) g.push(await new G(c, 'Bepi').apri()); g[0].di({ t: 'opzioni', ...opz }); await w(80); g[0].di({ t: 'via' }); await fino(() => g[0].s.fase === 'griglia'); g.forEach(p => p.di({ t: 'pronto', h: 'abc' })); await fino(() => g[0].s.fase === 'gara'); return g; };
+const TRATTI = n => Array(n * 2).fill(15);   // tappe raggiungibili subito
+const gara = async (n, opz, d = TRATTI(opz.consegne ?? 3)) => { const c = await stanza(), g = []; for (let i = 0; i < n; i++) g.push(await new G(c, 'Bepi').apri()); g[0].di({ t: 'opzioni', ...opz }); await w(80); g[0].di({ t: 'via' }); await fino(() => g[0].s.fase === 'griglia'); g.forEach(p => p.di({ t: 'pronto', h: 'abc', d })); await fino(() => g[0].s.fase === 'gara'); return g; };
 
 const prove = {
   async posti() {
@@ -36,7 +37,7 @@ const prove = {
   },
   async congegni() {
     const c = await stanza(), [a, b, d] = [new G(c, 'a'), new G(c, 'b'), new G(c, 'd')]; for (const p of [a, b, d]) await p.apri(); a.di({ t: 'barca', b: 'topo' }); b.di({ t: 'barca', b: 'portaerei' }); d.di({ t: 'barca', b: 'moto' }); a.di({ t: 'opzioni', vince: 'punti', consegne: 1, congegni: true }); await w(100);
-    vero(b.s.giocatori.map(p => p.barca).join() === 'topo,barchino,moto', 'scelta della barca ' + b.s.giocatori.map(p => p.barca)); a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); a.di({ t: 'barca', b: 'taxi' }); for (const p of [a, b, d]) p.di({ t: 'pronto', h: 'x' }); await fino(() => a.s.fase === 'gara'); vero(a.io.barca === 'topo', 'niente cambi di barca a gara avviata');
+    vero(b.s.giocatori.map(p => p.barca).join() === 'topo,barchino,moto', 'scelta della barca ' + b.s.giocatori.map(p => p.barca)); a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); a.di({ t: 'barca', b: 'taxi' }); for (const p of [a, b, d]) p.di({ t: 'pronto', h: 'x', d: TRATTI(1) }); await fino(() => a.s.fase === 'gara'); vero(a.io.barca === 'topo', 'niente cambi di barca a gara avviata');
     a.di({ t: 'ping', c: 1 }); await fino(() => a.pong); const scarto = a.pong.ora - Date.now(), alla = t => w(a.s.partenza + t - Date.now() - scarto), L = (p, n, x = {}) => p.di({ t: 'congegno', n, d: [1, 2, 3, 4], b: '', ...x });
     await alla(5000); L(a, 50); await w(80); vero(!b.lanci.length, 'nessun congegno nei primi secondi'); await alla(8100); L(a, 81, { d: [1, 2, null, 4] }); L(a, 82); L(a, 83); L(d, 82, { b: b.tu }); L(b, 82, { b: b.tu }); await w(120);
     vero(b.lanci.length === 2 && b.lanci.find(m => m.id === a.tu)?.k === 'rete' && b.lanci.find(m => m.id === a.tu).n === 82, 'un lancio per ricarica, con il congegno della propria barca ' + JSON.stringify(b.lanci)); vero(b.lanci.find(m => m.k === 'siluro')?.b === b.tu && a.lanci.find(m => m.k === 'onda')?.b === '', 'bersaglio del siluro'); vero(!a.lanci.some(m => m.id === a.tu), 'il lancio non torna a chi lo ha fatto');
@@ -44,8 +45,12 @@ const prove = {
     await alla(20900); L(a, 209); await w(80); vero(b.lanci.length === 3, 'nuovo lancio dopo la ricarica: 3, avuti ' + b.lanci.length); for (const p of [d, b, a]) p.di({ t: 'esci' });
   },
   async nomi() { for (const n of ['Cazzo', 'c4zz0', 'm.e.r.d.a', 'Porco Dio', 'FUCK', 'StronzoBepi']) vero(volgare(n), 'nome volgare: ' + n); for (const n of ['Bepi', 'Barcazza', 'Nane 2', 'Rialto', 'Barcaiolo', 'Moby Dick']) vero(!volgare(n), 'nome pulito: ' + n); },
-  async senza() { const [a, b] = await gara(2, { vince: 'arrivo', congegni: false }); vero(a.s.opz.congegni === false, 'opzione congegni'); a.di({ t: 'ping', c: 1 }); await fino(() => a.pong); await w(a.s.partenza - a.pong.ora + 8200); a.di({ t: 'congegno', n: 82, d: [1, 2, 3, 4], b: '' }); await w(100); vero(!b.lanci.length, 'gara senza congegni'); for (const p of [a, b]) p.di({ t: 'esci' }); },
-  async impronta() { const c = await stanza(), a = await new G(c, 'C4zzo').apri(), b = await new G(c, 'b').apri(); await w(50); vero(a.io.nome === 'Barcaiolo' && b.io.nome === 'b', 'nome volgare sostituito: ' + a.io.nome); a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); a.di({ t: 'pronto', h: '1' }); b.di({ t: 'pronto', h: '2' }); await fino(() => a.s.avviso); vero(a.s.fase === 'attesa' && a.s.avviso === 'percorso', 'percorsi diversi: non si parte'); },
+  async senza() { const [a, b] = await gara(2, { vince: 'arrivo', consegne: 1, congegni: false }, [67, 93]); vero(a.s.opz.congegni === false, 'opzione congegni'); vero(!JSON.stringify(a.s).includes('tratti'), 'i tratti restano sul server'); a.di({ t: 'ping', c: 1 }); await fino(() => a.pong); const scarto = a.pong.ora - Date.now(), alla = t => w(a.s.partenza + t - Date.now() - scarto), T = n => b.di({ t: 'tappa', n, i: 1 });
+    // 67 e 93 metri: la prima tappa non può arrivare prima di 2 secondi, la seconda prima di 5
+    await alla(100); T(1); T(2); await w(100); vero(b.io.passo === 0 && b.io.fine === null, 'tappe mandate subito rifiutate'); await alla(1850); T(1); await w(80); vero(b.io.passo === 0, 'prima tappa rifiutata prima del tempo minimo'); await alla(2100); T(1); T(2); await w(100); vero(b.io.passo === 1, 'prima tappa accettata dopo il tempo minimo, seconda no: ' + b.io.passo); await alla(5100); T(2); await w(100); vero(b.io.passo === 2 && b.io.fine >= 5000, 'seconda tappa accettata dopo il tempo minimo');
+    await alla(8200); a.di({ t: 'congegno', n: 82, d: [1, 2, 3, 4], b: '' }); await w(100); vero(!b.lanci.length, 'gara senza congegni'); for (const p of [a, b]) p.di({ t: 'esci' }); },
+  async impronta() { const c = await stanza(), a = await new G(c, 'C4zzo').apri(), b = await new G(c, 'b').apri(); await w(50); vero(a.io.nome === 'Barcaiolo' && b.io.nome === 'b', 'nome volgare sostituito: ' + a.io.nome); a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); const d = TRATTI(3); let v = 0;
+    for (const [q, t] of [[{ h: '2', d }, 'percorsi diversi'], [{ h: '1', d: [...d.slice(1), 0] }, 'tratti diversi'], [{ h: '1' }, 'tratti mancanti']]) { if (v++) { a.di({ t: 'via' }); await fino(() => a.s.fase === 'griglia'); } b.di({ t: 'pronto', ...q }); await w(40); a.di({ t: 'pronto', h: '1', d }); await fino(() => a.s.avviso); vero(a.s.fase === 'attesa' && a.s.avviso === 'percorso', t + ': non si parte'); } },
 };
 // apre dieci connessioni, troppe da sommare alle altre prove: in locale dichiara un altro indirizzo e ha un contatore suo, sul sito vero aspetta il minuto dopo
 async function anonime() {

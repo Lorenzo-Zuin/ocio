@@ -52,7 +52,7 @@ Un giocatore crea la stanza e manda il link agli altri. Chi l'ha creata sceglie:
 - **Urti tra giocatori**: sì, le barche si scontrano; no, si attraversano.
 - **Congegni**: sì o no. Il primo lancio è possibile 8 secondi dopo il via. A punti, ogni congegno a segno ne vale 50.
 
-Partenza, tappe, carichi e traffico sono identici per tutti. Il server lo controlla prima del via. Dopo il primo arrivo, gli altri hanno 60 secondi per finire, 90 nelle gare a punti.
+Partenza, tappe, carichi e traffico sono identici per tutti. Il server lo controlla prima del via, e rifiuta una tappa dichiarata prima del tempo minimo per raggiungerla. Dopo il primo arrivo, gli altri hanno 60 secondi per finire, 90 nelle gare a punti.
 
 Una stanza vuota viene cancellata dopo tre minuti, insieme ai nomi dei giocatori.
 

@@ -1,6 +1,6 @@
 // Stanza di gara: posti, opzioni, partenza comune, tappe e punteggi. Le posizioni delle barche passano senza essere salvate.
 import { DurableObject } from 'cloudflare:workers';
-import { MAX, OPZIONI, BARCHE, CONGEGNI, PRIMO, COLPO, ordina, premio, malus, pulisci } from '../public/js/regole.js';
+import { MAX, OPZIONI, BARCHE, CONGEGNI, PRIMO, COLPO, ordina, premio, malus, minimo, pulisci } from '../public/js/regole.js';
 import { volgare } from './nomi.mjs';
 
 const ASSENZA = 25_000, VUOTA = 3 * 60_000, MAI_USATA = 10 * 60_000, GRIGLIA = 20_000, CONTO = 4_000, ULTIMI = { arrivo: 60_000, punti: 90_000 }, DURATA = 15 * 60_000, SCRITTA = 2048, CONTROLLO = 6 * 3_600_000, ANONIME = 8;
@@ -40,7 +40,7 @@ export class Stanza extends DurableObject {
       case 'opzioni': { if (s.fase !== 'attesa' || io.id !== s.capo) return; for (const k in OPZIONI) if (OPZIONI[k].includes(m[k])) s.opz[k] = m[k]; s.avviso = ''; return this.avvisa(); }
       case 'barca': if (s.fase !== 'attesa' || !BARCHE.includes(m.b) || io.barca === m.b) return; io.barca = m.b; return this.avvisa([], Date.now() - this.salvata > 5000);
       case 'via': return this.via(io);
-      case 'pronto': { if (s.fase !== 'griglia' && s.fase !== 'gara') return; io.pronto = true; io.impronta = String(m.h).slice(0, 16); if (s.fase === 'griglia') this.forseParte(); return this.avvisa(); }
+      case 'pronto': { if (s.fase !== 'griglia' && s.fase !== 'gara') return; io.pronto = true; io.impronta = String(m.h).slice(0, 16); io.tratti = this.tratti(m.d); if (s.fase === 'griglia') this.forseParte(); return this.avvisa(); }
       case 'tappa': return this.tappa(io, m);
       case 'urto': return this.urto(io, m);
       case 'congegno': return this.congegno(ws, io, m);
@@ -77,17 +77,20 @@ export class Stanza extends DurableObject {
   // ---- gara ----
   via(io) {
     const s = this.s; if (s.fase !== 'attesa' || io.id !== s.capo || this.presenti().length < 2) return; s.giocatori = this.presenti(); s.gara++; s.avviso = '';
-    s.giocatori.forEach((p, i, l) => Object.assign(p, { pronto: false, impronta: '', corsia: (i + s.gara) % l.length, passo: 0, punti: 0, fine: null, urti: 0 }));
-    Object.assign(s, { fase: 'griglia', seme: crypto.getRandomValues(new Uint32Array(1))[0], griglia: Date.now() + GRIGLIA, partenza: null, scade: null }); this.resta.clear(); this.lanci.clear(); return this.avvisa();
+    s.giocatori.forEach((p, i, l) => Object.assign(p, { pronto: false, impronta: '', tratti: null, corsia: (i + s.gara) % l.length, passo: 0, punti: 0, fine: null, urti: 0 }));
+    Object.assign(s, { fase: 'griglia', seme: crypto.getRandomValues(new Uint32Array(1))[0], griglia: Date.now() + GRIGLIA, partenza: null, scade: null, tratti: null }); this.resta.clear(); this.lanci.clear(); return this.avvisa();
   }
-  // si parte quando tutti hanno calcolato lo stesso percorso; l'impronta diversa indica una pagina non aggiornata
+  // metri in linea d'aria di ogni tratto, uno per tappa; null se mancano o non sono validi
+  tratti(d) { return Array.isArray(d) && d.length === this.s.opz.consegne * 2 && d.every(v => Number.isInteger(v) && v >= 0 && v < 1e5) ? d : null; }
+  // si parte quando tutti hanno calcolato lo stesso percorso; l'impronta o i tratti diversi indicano una pagina non aggiornata
   forseParte(subito = false) {
     const s = this.s, qui = this.presenti(), pronti = qui.filter(p => p.pronto); if (!pronti.length || (pronti.length < qui.length && !subito)) return;
-    if (pronti.some(p => p.impronta !== pronti[0].impronta)) { this.inAttesa(); s.avviso = 'percorso'; return; }
-    Object.assign(s, { fase: 'gara', griglia: null, partenza: Date.now() + CONTO, scade: Date.now() + CONTO + DURATA });
+    const { impronta, tratti } = pronti[0]; if (!tratti || pronti.some(p => p.impronta !== impronta || String(p.tratti) !== String(tratti))) { this.inAttesa(); s.avviso = 'percorso'; return; }
+    Object.assign(s, { fase: 'gara', tratti, griglia: null, partenza: Date.now() + CONTO, scade: Date.now() + CONTO + DURATA });
   }
+  // il server non conosce il percorso, ma rifiuta una tappa dichiarata prima del tempo minimo. Si conta dal via: chi rimanda più tappe insieme dopo una caduta non è penalizzato
   tappa(io, m) {
-    const s = this.s, n = m.n, ora = Date.now(); if (s.fase !== 'gara' || ora < s.partenza || io.fine !== null || n !== io.passo + 1 || n > s.opz.consegne * 2) return;
+    const s = this.s, n = m.n, ora = Date.now(); if (s.fase !== 'gara' || ora < s.partenza || io.fine !== null || n !== io.passo + 1 || n > s.opz.consegne * 2 || ora < s.partenza + minimo(s.tratti ?? [], n)) return;
     const integro = Math.min(1, Math.max(0, Number(m.i) || 0)), posto = s.giocatori.filter(p => p !== io && p.passo >= n).length, ev = { e: 'tappa', id: io.id, n, posto, punti: 0 }; io.passo = n;
     if (n % 2 === 0) { ev.punti = premio(integro, posto); io.punti += ev.punti; }
     if (n === s.opz.consegne * 2) { io.fine = ora - s.partenza; if (!posto) s.scade = Math.min(s.scade, ora + ULTIMI[s.opz.vince]); this.forseFinisce(); }
@@ -138,7 +141,7 @@ export class Stanza extends DurableObject {
   // ---- messaggi ----
   // gli incidenti sono tanti: si salvano al massimo ogni 5 secondi, oppure con la tappa successiva
   async avvisa(ev = [], salva = true) {
-    if (salva) await this.salva(); const { giocatori, vuota, seq, ...s } = this.s, stanza = { ...s, giocatori: giocatori.map(({ chi, impronta, assente, ...p }) => ({ ...p, assente: assente !== null })) };
+    if (salva) await this.salva(); const { giocatori, vuota, seq, tratti: _, ...s } = this.s, stanza = { ...s, giocatori: giocatori.map(({ chi, impronta, tratti, assente, ...p }) => ({ ...p, assente: assente !== null })) };
     for (const w of this.ctx.getWebSockets()) { const tu = this.id(w); if (tu) this.manda(w, { t: 'stato', ora: Date.now(), tu, stanza, ev }); }
   }
   id(ws) { return ws.deserializeAttachment()?.id ?? null; }
