@@ -72,7 +72,8 @@ export function percorso(map, seme, consegne) {
   }
   // impronta: se cambia anche una sola scelta, cambia anche il numero
   let h = 2166136261; const add = v => { h = Math.imul(h ^ (v & 255), 16777619); h = Math.imul(h ^ (v >> 8 & 255), 16777619); h = Math.imul(h ^ (v >> 16 & 255), 16777619); }; add(Math.round(via.x * 4)); add(Math.round(via.z * 4)); for (const s of tappe) add(map.stops.indexOf(s)); lavori.forEach(add); for (const b of barche) { add(b.kind.length); b.nodi.forEach(add); delete b.tr; }
-  return { via, tappe, lavori: lavori.map(i => JOBS[i]), barche, metri: L, impronta: (h >>> 0).toString(16) };
+  const tratti = tappe.map((s, i) => { const p = tappe[i - 1] ?? via; return Math.floor(hyp(s.x - p.x, s.z - p.z)); });   // in linea d'aria: il server ne ricava il tempo minimo di ogni tappa
+  return { via, tappe, tratti, lavori: lavori.map(i => JOBS[i]), barche, metri: L, impronta: (h >>> 0).toString(16) };
 }
 // posto in griglia: barche affiancate, la prima corsia a sinistra
 export const griglia = (via, corsia, n) => { const l = (corsia - (n - 1) / 2) * LATO; return { x: via.x - via.uz * l, z: via.z + via.ux * l, a: Math.atan2(via.ux, via.uz) }; };
